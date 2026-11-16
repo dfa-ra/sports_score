@@ -3,10 +3,10 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { advancingRank } from '../lib/matchPresentation'
 import { FORM_LEGEND, MUTUAL_LEGEND } from '../lib/forfeit'
-import { recentForm } from '../lib/standings'
 import { stageFullName } from '../lib/qualifyStages'
 import type { StandingGroup } from '../lib/standings'
 import { useTeamDirectory } from '../lib/useTeamDirectory'
+import StandingForm from './StandingForm.vue'
 import TeamCrest from './TeamCrest.vue'
 
 const props = defineProps<{
@@ -51,20 +51,6 @@ function clearTip(event: FocusEvent) {
 
 const teams = useTeamDirectory()
 
-function formLetter(mark: { result?: string } | string | null | undefined) {
-  const result = typeof mark === 'string' ? mark : mark?.result
-  if (result === 'W' || result === 'В') return 'В'
-  if (result === 'D' || result === 'Н') return 'Н'
-  if (result === 'L' || result === 'П') return 'П'
-  return ''
-}
-
-function formKind(letter: string) {
-  if (letter === 'В') return 'win'
-  if (letter === 'Н') return 'draw'
-  return 'loss'
-}
-
 function clubName(row: { teamId?: string; teamName?: string }) {
   const known = row.teamId ? teams.teams.value[row.teamId]?.name : ''
   const fromRow = (row.teamName || '').trim()
@@ -88,7 +74,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span>П</span>
           <span>Мячи</span>
           <span>О</span>
-          <span>Форма</span>
+          <span class="form-col">Форма</span>
         </div>
         <RouterLink
           v-for="(row, rowIndex) in table.rows"
@@ -118,10 +104,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span>{{ row.goalsFor }}:{{ row.goalsAgainst }}</span>
           <span class="pts">{{ row.points }}</span>
           <span class="form-col">
-            <span v-for="(mark, markIndex) in recentForm(row.form)" :key="`${row.teamId}-${markIndex}`" class="pip" :class="formKind(formLetter(mark))">
-              <b>{{ formLetter(mark) }}</b>
-              <i v-if="mark.technical">ТП</i>
-            </span>
+            <StandingForm :form="row.form" />
           </span>
         </RouterLink>
       </div>
@@ -147,11 +130,8 @@ function clubName(row: { teamId?: string; teamName?: string }) {
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
             <span>
               <b>{{ clubName(row) }}</b>
-              <span v-if="recentForm(row.form).length" class="form-inline">
-                <span v-for="(mark, markIndex) in recentForm(row.form)" :key="`p-${row.teamId}-${markIndex}`" class="pip" :class="formKind(formLetter(mark))">
-                  <b>{{ formLetter(mark) }}</b>
-                  <i v-if="mark.technical">ТП</i>
-                </span>
+              <span class="form-inline">
+                <StandingForm :form="row.form" />
               </span>
               <small>И {{ row.played }} · В {{ row.wins }} · Н {{ row.draws }} · П {{ row.losses }} · {{ row.goalsFor }}:{{ row.goalsAgainst }}</small>
             </span>
@@ -165,14 +145,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
 </template>
 
 <style scoped>
-.groups {
-  --pip: 18px;
-  --form-gap: 4px;
-  --form-col: calc(4 * var(--pip) + 3 * var(--form-gap));
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
+.groups { display: grid; gap: 1rem; min-width: 0; }
 .group h3 {
   margin: 0 0 0.35rem;
   color: var(--navy);
@@ -182,7 +155,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
 .desk { min-width: 0; }
 .line {
   display: grid;
-  grid-template-columns: 2.2rem minmax(0, 1fr) 2rem 2rem 2rem 2rem 4.2rem 2.2rem var(--form-col);
+  grid-template-columns: 2.2rem minmax(0, 1fr) 2rem 2rem 2rem 2rem 4.2rem 2.2rem var(--standing-form-col);
   gap: 0.25rem;
   align-items: center;
   min-height: 2.7rem;
@@ -192,6 +165,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   text-decoration: none;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
 }
 .line.head {
   min-height: 2rem;
@@ -220,53 +194,14 @@ function clubName(row: { teamId?: string; teamName?: string }) {
 .form-col {
   display: flex;
   justify-content: flex-end;
-  align-items: center;
-  gap: var(--form-gap);
-  width: var(--form-col);
-  min-width: var(--form-col);
-  max-width: var(--form-col);
-  justify-self: end;
+  align-items: flex-start;
+  width: var(--standing-form-col);
+  min-width: var(--standing-form-col);
+  max-width: var(--standing-form-col);
+  white-space: nowrap;
 }
-.line.head > span:last-child { justify-self: end; width: var(--form-col); }
 .form-inline { display: none; }
-.pip {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 var(--pip);
-  align-items: center;
-  justify-content: center;
-  width: var(--pip);
-  height: var(--pip);
-  min-width: var(--pip);
-  max-width: var(--pip);
-}
-.pip b {
-  width: var(--pip); height: var(--pip); border-radius: 50%; display: grid; place-items: center;
-  font-size: 10px; font-weight: 800; line-height: 1; color: #fff;
-}
-.pip.win b { background: #1b8a4a; }
-.pip.draw b { background: #c47b00; }
-.pip.loss b { background: var(--danger); }
-.pip i {
-  position: absolute;
-  top: calc(100% + 1px);
-  left: 50%;
-  transform: translateX(-50%);
-  box-sizing: border-box;
-  width: auto;
-  height: auto;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--danger);
-  color: #fff;
-  font-style: normal;
-  font-family: var(--font-display);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 14px;
-  letter-spacing: 0;
-  text-align: center;
-}
+.line.head span { white-space: nowrap; }
 .legend { margin: 0.45rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
 .rank {
   position: relative;
@@ -323,9 +258,12 @@ function clubName(row: { teamId?: string; teamName?: string }) {
     flex-shrink: 0;
   }
   .mrow .club b { white-space: normal; }
-  .form-inline { display: flex; align-items: flex-start; gap: 3px; margin-top: 2px; }
-  .pip { height: auto; min-height: var(--pip); width: auto; max-width: none; flex: 0 0 auto; }
-  .pip i { position: static; transform: none; }
+  .form-inline {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    margin-top: 2px;
+  }
   .mrow small { display: block; color: #00205b; font-size: 0.72rem; }
   .mrow .pts { display: grid; justify-items: end; color: var(--navy); line-height: 1.1; }
   .mrow .pts small { font-weight: 700; }
