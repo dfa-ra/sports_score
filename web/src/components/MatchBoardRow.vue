@@ -310,7 +310,8 @@ function tapStar() {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font-size: 0.75rem;
+  font-size: 12px;
+  letter-spacing: normal;
   font-weight: 600;
   line-height: 1.2;
   color: var(--muted);
@@ -431,7 +432,6 @@ function tapStar() {
     font-size: 24px;
     letter-spacing: 0;
   }
-  .pens { font-size: 11px; }
   .bone { height: 10px; }
   .bone.score { width: 48px; }
 }

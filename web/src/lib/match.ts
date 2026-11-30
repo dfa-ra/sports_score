@@ -43,6 +43,11 @@ export function penaltyPair(match: {
   return { home: match.penaltyHome, away: match.penaltyAway }
 }
 
+/** «пен.» and the tally stay on one line. A normal space collapses under the score's tracking. */
+export function penaltyLineText(home: number, away: number) {
+  return `пен.\u00A0${home}:${away}`
+}
+
 /** Same line the home feed prints under the score. Absent fields stay blank. */
 export function listPenaltyLine(match: {
   status?: string | null
@@ -50,7 +55,7 @@ export function listPenaltyLine(match: {
   penaltyAway?: number | null
 }) {
   if (match.status !== 'FINISHED' || match.penaltyHome == null || match.penaltyAway == null) return ''
-  return `пен. ${match.penaltyHome}:${match.penaltyAway}`
+  return penaltyLineText(match.penaltyHome, match.penaltyAway)
 }
 
 /**

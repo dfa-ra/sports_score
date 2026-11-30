@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { cardScoreParts } from '../lib/calendarFeed'
 import { outcomeMark } from '../lib/format'
-import { matchOutcome, penaltyPair } from '../lib/match'
+import { matchOutcome, penaltyLineText, penaltyPair } from '../lib/match'
 import { useTeamDirectory } from '../lib/useTeamDirectory'
 import KickoffWhen from './KickoffWhen.vue'
 import ForfeitBadge from './ForfeitBadge.vue'
@@ -21,7 +21,7 @@ const soon = computed(() => props.match?.status === 'SCHEDULED')
 const penaltyLine = computed(() => {
   const pens = penaltyPair(props.match)
   if (!pens) return ''
-  return `пен. ${pens.home}:${pens.away}`
+  return penaltyLineText(pens.home, pens.away)
 })
 const teams = useTeamDirectory()
 const homeLogo = computed(() => teams.logo(props.match?.homeTeamId) || props.match?.homeLogoUrl || null)
