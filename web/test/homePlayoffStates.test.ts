@@ -10,7 +10,7 @@ const bracket = readFileSync(new URL('../src/components/PlayoffBracket.vue', imp
 test('home blocks keep their own loading, empty and error copy', () => {
   assert.match(home, /class="skeleton sk-hero"/)
   assert.match(home, /class="skeleton sk-stats"/)
-  assert.match(home, /class="skeleton sk-matches"/)
+  assert.match(home, /<MatchBoardRow v-for="n in 3"/)
   assert.match(home, /class="skeleton sk-tcard"/)
   assert.match(home, /class="skeleton sk-scorers"/)
   assert.match(home, /Не удалось загрузить матчи/)

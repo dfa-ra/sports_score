@@ -9,7 +9,7 @@ import { APPROVE_BUTTON_LABEL, entryActionError, showApproveButton } from '../li
 import { formatLabel, isTournamentOpenForApply, matchListWhen, tournamentDatesError } from '../lib/format'
 import { cardScoreParts, cardScoreText, rowClock } from '../lib/calendarFeed'
 import { goalsPerMatchLabel } from '../lib/homeOverview'
-import { matchInstant, matchStateLabel } from '../lib/match'
+import { listPenaltyLine, matchInstant, matchStateLabel } from '../lib/match'
 import { collectPaged } from '../lib/pagedList'
 import {
   roundsHaveLive,
@@ -36,9 +36,7 @@ import PlayerAvatar from '../components/PlayerAvatar.vue'
 import MatchStageNote from '../components/MatchStageNote.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import ForfeitBadge from '../components/ForfeitBadge.vue'
-import ForfeitName from '../components/ForfeitName.vue'
-import ScoreForfeit from '../components/ScoreForfeit.vue'
-import { isForfeit } from '../lib/forfeit'
+import MatchBoardRow from '../components/MatchBoardRow.vue'
 import TeamCrest from '../components/TeamCrest.vue'
 import { parseStandings, standingGroupsHaveRows, type StandingGroup } from '../lib/standings'
 import { useTeamDirectory } from '../lib/useTeamDirectory'
@@ -755,44 +753,30 @@ async function exclude(team: { teamId: string; teamName?: string }) {
       <h2>Матчи</h2>
       <p v-if="!matchesComplete" class="side-note">Показаны не все матчи</p>
       <EmptyState v-if="!matches.length" title="Матчей нет" />
-      <RouterLink v-for="m in matches" :key="m.id" class="row match-row" :to="`/matches/${m.id}`">
-        <span class="match-wide">
-          <span class="match-side">
-            <TeamCrest :src="names.logo(m.homeTeamId)" :name="m.homeTeamName || names.fullName(m.homeTeamId)" :size="22" />
-            <ForfeitName :match="m" side="home" :name="m.homeTeamName || names.fullName(m.homeTeamId)" />
-          </span>
-          <ScoreForfeit class="match-score" :match="m">
-            <span>{{ cardScoreText(m) }}</span>
-          </ScoreForfeit>
-          <span class="match-side away">
-            <ForfeitName :match="m" side="away" :name="m.awayTeamName || names.fullName(m.awayTeamId)" align="end" />
-            <TeamCrest :src="names.logo(m.awayTeamId)" :name="m.awayTeamName || names.fullName(m.awayTeamId)" :size="22" />
-          </span>
-          <span class="match-meta">
-            <MatchStageNote :match="m" />
-            <span>{{ matchListWhen(m) }}</span>
-            <span v-if="matchStateLabel(m.status)">{{ matchStateLabel(m.status) }}</span>
-          </span>
-        </span>
-        <span class="match-stack">
-          <span class="team-line">
-            <TeamCrest :src="names.logo(m.homeTeamId)" :name="m.homeTeamName || names.fullName(m.homeTeamId)" :size="22" />
-            <ForfeitName class="nm" :match="m" side="home" :name="m.homeTeamName || names.fullName(m.homeTeamId)" />
-            <b>{{ cardScoreParts(m).home }}</b>
-          </span>
-          <span class="team-line">
-            <TeamCrest :src="names.logo(m.awayTeamId)" :name="m.awayTeamName || names.fullName(m.awayTeamId)" :size="22" />
-            <ForfeitName class="nm" :match="m" side="away" :name="m.awayTeamName || names.fullName(m.awayTeamId)" />
-            <b>{{ cardScoreParts(m).away }}</b>
-          </span>
-          <span v-if="isForfeit(m)" class="stack-badge"><ForfeitBadge :match="m" /></span>
-          <span class="match-meta">
-            <MatchStageNote :match="m" />
-            <span>{{ matchListWhen(m) }}</span>
-            <span v-if="matchStateLabel(m.status)">{{ matchStateLabel(m.status) }}</span>
-          </span>
-        </span>
-      </RouterLink>
+      <MatchBoardRow
+        v-for="m in matches"
+        :key="m.id"
+        class="match-row"
+        :to="`/matches/${m.id}`"
+        :match="m"
+        :home-name="m.homeTeamName || names.fullName(m.homeTeamId)"
+        :away-name="m.awayTeamName || names.fullName(m.awayTeamId)"
+        :home-logo="names.logo(m.homeTeamId)"
+        :away-logo="names.logo(m.awayTeamId)"
+        :home-score="cardScoreParts(m).home"
+        :away-score="cardScoreParts(m).away"
+        :score-dim="cardScoreParts(m).dash"
+        :penalty="listPenaltyLine(m)"
+      >
+        <template #when>
+          <MatchStageNote :match="m" />
+          <b>{{ matchListWhen(m) }}</b>
+        </template>
+        <template #status>
+          <span v-if="matchStateLabel(m.status)" class="match-state">{{ matchStateLabel(m.status) }}</span>
+          <ForfeitBadge :match="m" />
+        </template>
+      </MatchBoardRow>
     </div>
     <PlayoffBracket
       v-else-if="tab === 'playoff'"
@@ -1116,33 +1100,13 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
 .row.withdrawn:hover .club {
   color: #8b97a6;
 }
-.row.match-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
-  align-items: center;
-}
-.match-wide { display: contents; }
-.match-stack { display: none; }
-.match-side {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.match-side.away { justify-content: flex-end; }
-.match-score {
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  white-space: nowrap;
-  justify-self: center;
-}
-.stack-badge { display: none !important; }
-.match-meta {
-  display: grid;
-  justify-items: end;
+.match-state {
   color: var(--muted);
   font-size: 0.82rem;
+  font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rules-blank { padding: 1.8rem 1.4rem; }
 .rules-empty { text-align: center; color: var(--muted); }
@@ -1168,116 +1132,6 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   .meta-skel { width: 90%; }
   .meta { gap: 0.15rem 1rem; }
   .meta span + span::before { display: none; }
-  .match-meta {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: flex-start;
-    white-space: nowrap;
-  }
-  .match-meta > p { flex: 1 0 100%; }
-  .match-meta > span { white-space: nowrap; }
-  .match-meta > span + span::before { content: "\00a0·\00a0"; }
-}
-@media (min-width: 361px) and (max-width: 720px) {
-  .row.match-row { display: block; height: auto; }
-  .match-wide {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: start;
-    column-gap: 8px;
-    row-gap: 2px;
-    width: 100%;
-  }
-  .match-side {
-    min-width: 0;
-    max-width: 100%;
-    align-items: flex-start;
-  }
-  .match-side > span {
-    min-width: 0;
-    white-space: normal;
-    overflow-wrap: break-word;
-  }
-  .match-side :deep(.tp-reason) {
-    display: block;
-    font-size: 11px;
-    line-height: 13px;
-  }
-  .match-score {
-    width: auto;
-    max-width: none;
-    justify-self: center;
-    align-self: start;
-    text-align: center;
-    overflow: visible;
-  }
-  .match-score.on {
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-}
-@media (max-width: 360px) {
-  .row.match-row { display: block; }
-  .match-wide { display: none; }
-  .match-stack {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-    column-gap: 8px;
-    row-gap: 2px;
-    align-items: start;
-    width: 100%;
-  }
-  .team-line {
-    display: contents;
-  }
-  .team-line :deep(.team-crest) {
-    width: 22px !important;
-    height: 22px !important;
-  }
-  .team-line .nm {
-    min-width: 0;
-    font-size: 14px;
-    line-height: 18px;
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-  }
-  .team-line :deep(.tp-reason) {
-    display: block;
-    font-size: 11px;
-    line-height: 13px;
-  }
-  .stack-badge {
-    display: inline-flex !important;
-    grid-column: 3;
-    justify-self: end;
-    width: auto;
-  }
-  .match-stack .match-meta { grid-column: 1 / -1; }
-  .team-line b {
-    width: 28px;
-    font-size: 16px;
-    font-weight: 800;
-    line-height: 20px;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .match-stack .match-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: flex-start;
-    font-size: 12px;
-    line-height: 16px;
-    color: #5b6b82;
-    white-space: nowrap;
-  }
-  .match-stack .match-meta > p { flex: 1 0 100%; }
-  .match-stack .match-meta > span { white-space: nowrap; }
-  .match-stack .match-meta > span + span::before { content: "\00a0·\00a0"; }
 }
 .actions { display: flex; gap: 0.45rem; }
 .club {
