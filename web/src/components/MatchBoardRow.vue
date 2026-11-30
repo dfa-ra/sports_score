@@ -209,9 +209,10 @@ function tapStar() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: normal;
-  word-break: normal;
+  word-break: keep-all;
   overflow-wrap: normal;
-  hyphens: manual;
+  hyphens: none;
+  -webkit-hyphens: none;
   font-size: 1rem;
   line-height: 1.25;
 }
@@ -333,6 +334,11 @@ function tapStar() {
   }
 }
 
+/* On a row about 645px wide, a 16px word is a few pixels wider than the name. */
+@container matchboard (min-width: 641px) and (max-width: 686px) {
+  .side :deep(.name-text) { font-size: 13px; }
+}
+
 @container matchboard (max-width: 530px) {
   .star {
     left: 12px;
@@ -360,13 +366,19 @@ function tapStar() {
       "home score away";
     row-gap: 8px;
     min-height: 0;
-    padding: 12px 12px 14px;
+    padding: 12px 8px 14px;
   }
   .has-star .when { padding-left: 20px; }
   .when, .status { align-self: center; }
-  .side { gap: 5px; }
+  .side { gap: 4px; }
   .side.away { padding-right: 0; }
-  .side :deep(.name-text) { font-size: 12px; }
+  .side :deep(.name-text) {
+    font-size: 12px;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    hyphens: none;
+    -webkit-hyphens: none;
+  }
   .logo {
     width: 26px;
     height: 26px;
@@ -389,12 +401,31 @@ function tapStar() {
     width: max-content;
     min-width: 56px;
     margin-inline: 0;
-    padding: 0 4px;
+    padding: 0;
     font-size: 24px;
     letter-spacing: 0;
   }
   .pens { font-size: 11px; }
   .bone { height: 10px; }
   .bone.score { width: 48px; }
+}
+
+/* A 375 carousel slide is narrower than one team word beside the logo.
+   The logo sits above the name so the word stays whole. Wider variant A rows keep logo and name in a row. */
+@container matchboard (max-width: 280px) {
+  .side {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 4px;
+  }
+  .side.home { flex-direction: column-reverse; }
+  .side :deep(.name-stack),
+  .side :deep(.name-stack.end) {
+    align-items: center;
+    text-align: center;
+    width: 100%;
+  }
 }
 </style>
