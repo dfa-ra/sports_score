@@ -84,13 +84,23 @@ function tapStar() {
       <span class="sc" :class="{ dim: scoreDim }">
         <span class="line">
           <span class="gh">
-            <ScorePop v-if="popScore && !scoreDim" :value="homeScore" />
-            <template v-else>{{ homeScore }}</template>
+            <span class="fit">
+              <span class="num">
+                <ScorePop v-if="popScore && !scoreDim" :value="homeScore" />
+                <template v-else>{{ homeScore }}</template>
+              </span>
+              <span class="ghost" aria-hidden="true">{{ awayScore }}</span>
+            </span>
           </span>
           <span class="sep">:</span>
           <span class="ga">
-            <ScorePop v-if="popScore && !scoreDim" :value="awayScore" />
-            <template v-else>{{ awayScore }}</template>
+            <span class="fit">
+              <span class="num">
+                <ScorePop v-if="popScore && !scoreDim" :value="awayScore" />
+                <template v-else>{{ awayScore }}</template>
+              </span>
+              <span class="ghost" aria-hidden="true">{{ homeScore }}</span>
+            </span>
           </span>
         </span>
         <small v-if="penalty" class="pens">{{ penalty }}</small>
@@ -268,14 +278,26 @@ function tapStar() {
 .sc.dim { color: #9aa6bd; font-weight: 600; }
 .line {
   display: grid;
-  grid-template-columns: 2ch auto 2ch;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   width: max-content;
   max-width: 100%;
   min-width: 0;
 }
-.gh { text-align: right; min-width: 0; }
-.ga { text-align: left; min-width: 0; }
+.fit {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fit > span { grid-area: 1 / 1; }
+.gh .fit { justify-items: end; }
+.ga .fit { justify-items: start; }
+.num, .ghost { white-space: nowrap; }
+.ghost {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
 .sep { text-align: center; }
 .pens {
   display: block;
@@ -319,27 +341,8 @@ function tapStar() {
 .bone.status { width: 64px; justify-self: end; }
 .skel .body { pointer-events: none; }
 
-/* The row follows its own width: a calendar card beside the sidebar is narrow on a wide screen. */
-@container matchboard (max-width: 820px) {
-  .body {
-    grid-template-columns: minmax(0, 76px) minmax(40px, 1fr) auto minmax(40px, 1fr) minmax(0, 76px);
-  }
-  .status :deep(.st),
-  .status :deep(.badge) {
-    box-sizing: border-box;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-inline: 0.4rem;
-  }
-}
-
-/* On a row about 645px wide, a 16px word is a few pixels wider than the name. */
-@container matchboard (min-width: 641px) and (max-width: 686px) {
-  .side :deep(.name-text) { font-size: 13px; }
-}
-
-@container matchboard (max-width: 530px) {
+/* Narrower than 640px: time and status on top. Wider cards keep the 120px columns. */
+@container matchboard (max-width: 639px) {
   .star {
     left: 12px;
     top: 12px;
@@ -399,7 +402,7 @@ function tapStar() {
   }
   .sc {
     width: max-content;
-    min-width: 56px;
+    min-width: 0;
     margin-inline: 0;
     padding: 0;
     font-size: 24px;
