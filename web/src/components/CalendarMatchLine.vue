@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { statusLabel } from '../lib/format'
 import { cardScoreParts, rowClock, sideName } from '../lib/calendarFeed'
-import { matchOutcome } from '../lib/match'
+import { listPenaltyLine, matchOutcome } from '../lib/match'
 import ForfeitBadge from './ForfeitBadge.vue'
 import MatchBoardRow from './MatchBoardRow.vue'
 
@@ -60,6 +60,7 @@ const awayLabel = computed(() => sideName(props.awayName, props.match?.awayTeamN
     :home-score="parts.home"
     :away-score="parts.away"
     :score-dim="parts.dash"
+    :penalty="listPenaltyLine(match)"
     :home-weight="weight('home')"
     :away-weight="weight('away')"
   >

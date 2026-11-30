@@ -40,6 +40,7 @@ import {
   type HomeTournament,
 } from '../lib/homeOverview'
 import { heroLivePreview, heroLiveTail } from '../lib/heroLive'
+import { listPenaltyLine } from '../lib/match'
 import { unitWord } from '../lib/q2Players'
 import { setPageMeta } from '../lib/pageMeta'
 import { nameForms, registeredName } from '../lib/playerTitle'
@@ -143,8 +144,7 @@ function scoreText(match: HomeMatch, side: 'home' | 'away') {
 }
 
 function penaltyLine(match: HomeMatch) {
-  if (match.status !== 'FINISHED' || match.penaltyHome == null || match.penaltyAway == null) return ''
-  return `пен. ${match.penaltyHome}:${match.penaltyAway}`
+  return listPenaltyLine(match)
 }
 
 function teamCount(tournament: HomeTournament) {

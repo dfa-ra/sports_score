@@ -9,7 +9,7 @@ import { APPROVE_BUTTON_LABEL, entryActionError, showApproveButton } from '../li
 import { formatLabel, isTournamentOpenForApply, matchListWhen, tournamentDatesError } from '../lib/format'
 import { cardScoreParts, cardScoreText, rowClock } from '../lib/calendarFeed'
 import { goalsPerMatchLabel } from '../lib/homeOverview'
-import { matchInstant, matchStateLabel } from '../lib/match'
+import { listPenaltyLine, matchInstant, matchStateLabel } from '../lib/match'
 import { collectPaged } from '../lib/pagedList'
 import {
   roundsHaveLive,
@@ -766,6 +766,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
         :home-score="cardScoreParts(m).home"
         :away-score="cardScoreParts(m).away"
         :score-dim="cardScoreParts(m).dash"
+        :penalty="listPenaltyLine(m)"
       >
         <template #when>
           <MatchStageNote :match="m" />

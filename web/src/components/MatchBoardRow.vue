@@ -209,7 +209,7 @@ function tapStar() {
   min-width: 0;
   max-width: 100%;
 }
-.side :deep(.name-text) {
+.side :deep(.name-stack > .name-text) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -341,6 +341,28 @@ function tapStar() {
 .bone.status { width: 64px; justify-self: end; }
 .skel .body { pointer-events: none; }
 
+/* Wide enough for a two-word line beside the logo. Side columns stay equal, so the colon stays centered. */
+@container matchboard (min-width: 940px) {
+  .body {
+    grid-template-columns: minmax(0, 120px) minmax(280px, 1fr) auto minmax(280px, 1fr) minmax(0, 120px);
+  }
+}
+
+/* A card just over 640px still has the 120px columns and a two-digit score.
+   16px type is wider than the name column, so the clamp cuts a word.
+   12px fits the longest word; the team tracks take that room and the side columns shrink together. */
+@container matchboard (min-width: 640px) and (max-width: 819px) {
+  .body {
+    grid-template-columns: minmax(0, 120px) minmax(156px, 1fr) auto minmax(156px, 1fr) minmax(0, 120px);
+  }
+  .side :deep(.name-stack > .name-text) {
+    font-size: 12px;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+}
+
 /* Narrower than 640px: time and status on top. Wider cards keep the 120px columns. */
 @container matchboard (max-width: 639px) {
   .star {
@@ -369,14 +391,15 @@ function tapStar() {
       "home score away";
     row-gap: 8px;
     min-height: 0;
-    padding: 12px 8px 14px;
+    padding: 12px 0 14px;
   }
   .has-star .when { padding-left: 20px; }
   .when, .status { align-self: center; }
   .side { gap: 4px; }
   .side.away { padding-right: 0; }
-  .side :deep(.name-text) {
+  .side :deep(.name-stack > .name-text) {
     font-size: 12px;
+    white-space: normal;
     word-break: keep-all;
     overflow-wrap: normal;
     hyphens: none;

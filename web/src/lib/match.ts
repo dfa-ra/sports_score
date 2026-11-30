@@ -43,6 +43,16 @@ export function penaltyPair(match: {
   return { home: match.penaltyHome, away: match.penaltyAway }
 }
 
+/** Same line the home feed prints under the score. Absent fields stay blank. */
+export function listPenaltyLine(match: {
+  status?: string | null
+  penaltyHome?: number | null
+  penaltyAway?: number | null
+}) {
+  if (match.status !== 'FINISHED' || match.penaltyHome == null || match.penaltyAway == null) return ''
+  return `пен. ${match.penaltyHome}:${match.penaltyAway}`
+}
+
 /**
  * Score the public card is allowed to print.
  * SCHEDULED and CANCELLED stay a dash even when the API sends int 0.
