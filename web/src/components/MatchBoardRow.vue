@@ -404,7 +404,7 @@ function tapStar() {
     width: max-content;
     min-width: 0;
     margin-inline: 0;
-    padding: 0;
+    padding-inline: 5px;
     font-size: 24px;
     letter-spacing: 0;
   }
