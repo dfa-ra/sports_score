@@ -188,7 +188,7 @@ function tapStar() {
   font-weight: 700;
 }
 .side.home { justify-content: flex-end; text-align: right; }
-.side.away { justify-content: flex-start; text-align: left; }
+.side.away { justify-content: flex-start; text-align: left; padding-right: 8px; }
 .side.win { font-weight: 800; }
 .side.win :deep(.name-text) { font-weight: 800; }
 .side.lose { color: var(--muted); font-weight: 600; }
@@ -250,12 +250,16 @@ function tapStar() {
   flex-direction: column;
   align-items: center;
   box-sizing: border-box;
-  min-width: 130px;
-  padding: 0 14px;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: 14px;
+  padding: 0;
   text-align: center;
-  font-family: inherit;
-  font-size: 1rem;
+  font-family: var(--font-display);
+  font-size: clamp(2.1rem, 5vw, 3.1rem);
   font-weight: 800;
+  letter-spacing: -0.04em;
   line-height: 1;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -263,14 +267,15 @@ function tapStar() {
 .sc.dim { color: #9aa6bd; font-weight: 600; }
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: 2ch auto 2ch;
   align-items: center;
-  width: 100%;
+  width: max-content;
+  max-width: 100%;
   min-width: 0;
 }
 .gh { text-align: right; min-width: 0; }
 .ga { text-align: left; min-width: 0; }
-.sep { text-align: center; padding: 0 0.12em; }
+.sep { text-align: center; }
 .pens {
   display: block;
   width: 100%;
@@ -313,15 +318,22 @@ function tapStar() {
 .bone.status { width: 64px; justify-self: end; }
 .skel .body { pointer-events: none; }
 
-/* Half-width cards keep equal columns and a centered colon when 120px would erase the names. */
-@container matchboard (max-width: 640px) {
+/* The row follows its own width: a calendar card beside the sidebar is narrow on a wide screen. */
+@container matchboard (max-width: 820px) {
   .body {
     grid-template-columns: minmax(0, 76px) minmax(40px, 1fr) auto minmax(40px, 1fr) minmax(0, 76px);
   }
-  .sc { min-width: 104px; padding: 0 10px; }
+  .status :deep(.st),
+  .status :deep(.badge) {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 0.4rem;
+  }
 }
 
-@media (max-width: 720px) {
+@container matchboard (max-width: 530px) {
   .star {
     left: 12px;
     top: 12px;
@@ -353,6 +365,7 @@ function tapStar() {
   .has-star .when { padding-left: 20px; }
   .when, .status { align-self: center; }
   .side { gap: 5px; }
+  .side.away { padding-right: 0; }
   .side :deep(.name-text) { font-size: 12px; }
   .logo {
     width: 26px;
@@ -373,9 +386,12 @@ function tapStar() {
     font-size: 10px !important;
   }
   .sc {
+    width: max-content;
     min-width: 56px;
+    margin-inline: 0;
     padding: 0 4px;
     font-size: 24px;
+    letter-spacing: 0;
   }
   .pens { font-size: 11px; }
   .bone { height: 10px; }
