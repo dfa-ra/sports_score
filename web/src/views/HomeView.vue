@@ -350,6 +350,9 @@ onUnmounted(() => {
               <MatchBoardRow v-for="n in 3" :key="`mr-${n}`" skeleton />
             </div>
           </div>
+          <div class="feed-cards" aria-hidden="true">
+            <div class="skeleton sk-matches"></div>
+          </div>
           <span class="more">Все игры →</span>
         </template>
         <div v-else-if="failed" class="block-error" role="alert">
@@ -436,6 +439,59 @@ onUnmounted(() => {
               </MatchBoardRow>
             </div>
           </div>
+          <ScrollFade v-if="upcoming.length || recent.length" class="home-feed" fade="#ffffff">
+            <div class="feed-cards">
+              <div v-for="match in upcoming" :key="`u-${match.id}`" class="mc">
+                <MatchBoardRow
+                  :to="`/matches/${match.id}`"
+                  :match="match"
+                  :home-name="match.homeTeamName"
+                  :away-name="match.awayTeamName"
+                  :home-logo="match.homeLogoUrl"
+                  :away-logo="match.awayLogoUrl"
+                  :home-score="scoreText(match, 'home')"
+                  :away-score="scoreText(match, 'away')"
+                  :score-dim="match.status === 'SCHEDULED' || match.status === 'CANCELLED'"
+                  :penalty="penaltyLine(match)"
+                >
+                  <template #when>
+                    <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
+                    <b>{{ matchDayLabel(match.scheduledAt) }}</b>
+                    <span>{{ matchClockLabel(match.scheduledAt) }}</span>
+                    <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
+                  </template>
+                  <template #status>
+                    <span class="st" :class="statusChip(match, now)">{{ statusText(match, now) }}</span>
+                    <ForfeitBadge :match="match" />
+                  </template>
+                </MatchBoardRow>
+              </div>
+              <div v-for="match in recent" :key="`r-${match.id}`" class="mc">
+                <MatchBoardRow
+                  :to="`/matches/${match.id}`"
+                  :match="match"
+                  :home-name="match.homeTeamName"
+                  :away-name="match.awayTeamName"
+                  :home-logo="match.homeLogoUrl"
+                  :away-logo="match.awayLogoUrl"
+                  :home-score="scoreText(match, 'home')"
+                  :away-score="scoreText(match, 'away')"
+                  :penalty="penaltyLine(match)"
+                >
+                  <template #when>
+                    <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
+                    <b>{{ matchDayLabel(match.scheduledAt) }}</b>
+                    <span>{{ matchClockLabel(match.scheduledAt) }}</span>
+                    <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
+                  </template>
+                  <template #status>
+                    <span class="st done">Завершён</span>
+                    <ForfeitBadge :match="match" />
+                  </template>
+                </MatchBoardRow>
+              </div>
+            </div>
+          </ScrollFade>
           <RouterLink class="more" to="/calendar">Все игры →</RouterLink>
         </template>
       </div>
@@ -843,9 +899,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   box-shadow: inset 0 -3px 0 transparent;
 }
 .tabs button.on { color: var(--navy); box-shadow: inset 0 -3px 0 var(--ice); }
-.feed-list { display: grid; grid-template-columns: 1fr; min-width: 0; }
-.feed-col { min-width: 0; }
-.feed-col + .feed-col { border-top: 1px solid var(--line); }
+.feed-list { display: grid; grid-template-columns: 1fr 1fr; min-height: calc(3 * 115px); }
+.feed-col { min-height: calc(3 * 115px); min-width: 0; }
+.feed-col + .feed-col { border-left: 1px solid var(--line); }
 .feed-cards { display: none; }
 .mrow, .irow, .mc, .srow, .pl { color: inherit; text-decoration: none; }
 .mrow {
@@ -1031,7 +1087,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   max-height: none;
   min-height: calc(3 * 115px);
 }
-.matches-card .feed-col .block-empty { min-height: 72px; }
 @media (max-width: 720px) {
   .hero-state, .hero-match, .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1fr; padding: 1.25rem; }
   .hero-card { min-height: 446px; }
@@ -1039,7 +1094,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .side { gap: 0.4rem; font-size: 1em; }
   .wm { width: 220px; right: -50px; }
   .hero-match :deep(.crest.lg), .hero-state :deep(.crest.lg) { width: 44px; height: 44px; }
-  .feed-list { display: grid; grid-template-columns: 1fr; }
+  .feed-list { display: none; }
   .feed-cards {
     display: flex;
     gap: 0.75rem;
@@ -1274,7 +1329,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
     text-align: center;
   }
   .matches-card .block-empty { min-height: calc(118px + 16px); }
-  .matches-card .feed-col .block-empty { min-height: 64px; }
   .scorer-body,
   .scorer-empty { min-height: calc(5 * 56px); }
   .srow > div { min-width: 0; }
@@ -1308,6 +1362,15 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .home-feed :deep(.scroll-fade-edge.right) { width: 36px; }
   .feed-cards { padding-left: 12px; scroll-padding-inline: 12px; }
   .mc { border: 1px solid #dde4ee; border-radius: 14px; }
+  .home-feed .mc {
+    height: auto;
+    min-height: 118px;
+    padding: 0;
+    display: block;
+    grid-template-rows: none;
+    overflow: hidden;
+  }
+  .home-feed .mc :deep(.board) { border-top: 0; background: transparent; }
   .mc-top { min-width: 0; }
   .mc-top .tb {
     min-width: 0;
