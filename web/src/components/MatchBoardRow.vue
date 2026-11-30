@@ -1,0 +1,384 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import ForfeitName from './ForfeitName.vue'
+import ScorePop from './ScorePop.vue'
+import TeamCrest from './TeamCrest.vue'
+import { useFavorites } from '../stores/favorites'
+
+const props = withDefaults(defineProps<{
+  to?: string
+  match?: any
+  homeName?: string
+  awayName?: string
+  homeLogo?: string | null
+  awayLogo?: string | null
+  homeScore?: string
+  awayScore?: string
+  scoreDim?: boolean
+  popScore?: boolean
+  penalty?: string
+  homeWeight?: string
+  awayWeight?: string
+  showStar?: boolean
+  tone?: string
+  skeleton?: boolean
+}>(), {
+  to: '',
+  match: null,
+  homeName: '',
+  awayName: '',
+  homeLogo: null,
+  awayLogo: null,
+  homeScore: '',
+  awayScore: '',
+  scoreDim: false,
+  popScore: false,
+  penalty: '',
+  homeWeight: '',
+  awayWeight: '',
+  showStar: false,
+  tone: '',
+  skeleton: false,
+})
+
+const fav = useFavorites()
+const starTap = ref(0)
+
+function tapStar() {
+  if (!props.match?.id) return
+  fav.toggleMatch(props.match.id)
+  starTap.value += 1
+}
+</script>
+
+<template>
+  <div v-if="skeleton" class="board skel" aria-hidden="true">
+    <div class="body">
+      <span class="bone when"></span>
+      <span class="bone home"></span>
+      <span class="bone score"></span>
+      <span class="bone away"></span>
+      <span class="bone status"></span>
+    </div>
+  </div>
+  <div v-else class="board" :class="[tone, { 'has-star': showStar }]">
+    <button
+      v-if="showStar"
+      class="star"
+      type="button"
+      :class="{ on: fav.hasMatch(match?.id) }"
+      :aria-label="fav.hasMatch(match?.id) ? 'Убрать из избранного' : 'В избранное'"
+      @click.stop="tapStar"
+    ><span class="star-glyph" :key="starTap" :class="{ 'star-tap': starTap }">★</span></button>
+    <component :is="to ? RouterLink : 'div'" class="body" v-bind="to ? { to } : {}">
+      <span class="when">
+        <slot name="when" />
+      </span>
+      <span class="side home" :class="homeWeight">
+        <ForfeitName :match="match" side="home" :name="homeName" align="end" text-class="n" />
+        <span class="logo">
+          <TeamCrest :src="homeLogo" :name="homeName" :size="40" />
+        </span>
+      </span>
+      <span class="sc" :class="{ dim: scoreDim }">
+        <span class="line">
+          <span class="gh">
+            <ScorePop v-if="popScore && !scoreDim" :value="homeScore" />
+            <template v-else>{{ homeScore }}</template>
+          </span>
+          <span class="sep">:</span>
+          <span class="ga">
+            <ScorePop v-if="popScore && !scoreDim" :value="awayScore" />
+            <template v-else>{{ awayScore }}</template>
+          </span>
+        </span>
+        <small v-if="penalty" class="pens">{{ penalty }}</small>
+      </span>
+      <span class="side away" :class="awayWeight">
+        <span class="logo">
+          <TeamCrest :src="awayLogo" :name="awayName" :size="40" />
+        </span>
+        <ForfeitName :match="match" side="away" :name="awayName" text-class="n" />
+      </span>
+      <span class="status">
+        <slot name="status" />
+      </span>
+    </component>
+  </div>
+</template>
+
+<style scoped>
+.board {
+  position: relative;
+  container: matchboard / inline-size;
+  min-width: 0;
+  max-width: 100%;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  color: inherit;
+}
+.board.live { box-shadow: inset 3px 0 0 var(--status-live); background: #fff7f5; }
+.board.paused { box-shadow: inset 3px 0 0 var(--status-warn); background: #fffaf1; }
+.board.cancelled { color: var(--muted); }
+.star {
+  position: absolute;
+  z-index: 1;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #c5ced8;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.star.on { color: var(--ice); }
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) auto minmax(40px, 1fr) minmax(0, 120px);
+  grid-template-areas: "when home score away status";
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 96px;
+  padding: 0 20px;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.body:hover { color: inherit; }
+.when { grid-area: when; }
+.home { grid-area: home; }
+.sc { grid-area: score; }
+.away { grid-area: away; }
+.status { grid-area: status; }
+.when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.12rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.has-star .when { padding-left: 22px; }
+.when :deep(b) { color: var(--navy); font-weight: 800; }
+.when :deep(.tb),
+.when :deep(p) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 700;
+}
+.side.home { justify-content: flex-end; text-align: right; }
+.side.away { justify-content: flex-start; text-align: left; }
+.side.win { font-weight: 800; }
+.side.win :deep(.name-text) { font-weight: 800; }
+.side.lose { color: var(--muted); font-weight: 600; }
+.side.lose :deep(.name-text) { color: var(--muted); font-weight: 600; }
+.side.own :deep(.name-text) { font-weight: 800; color: var(--navy); }
+.side :deep(.name-stack) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.side :deep(.name-text) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.logo {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--accent-soft, #eef3f8);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.logo :deep(img.team-crest) {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.logo :deep(.team-crest--fallback) {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+}
+.sc {
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 130px;
+  padding: 0 14px;
+  text-align: center;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.sc.dim { color: #9aa6bd; font-weight: 600; }
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.gh { text-align: right; min-width: 0; }
+.ga { text-align: left; min-width: 0; }
+.sep { text-align: center; padding: 0 0.12em; }
+.pens {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  align-self: stretch;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.status :deep(*) {
+  min-width: 0;
+}
+.bone {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e8eef5 25%, #f7f9fb 50%, #e8eef5 75%);
+  background-size: 200% 100%;
+}
+.bone.when { width: 72px; }
+.bone.home { width: 70%; justify-self: end; }
+.bone.away { width: 70%; }
+.bone.score { width: 72px; justify-self: center; }
+.bone.status { width: 64px; justify-self: end; }
+.skel .body { pointer-events: none; }
+
+/* Half-width cards keep equal columns and a centered colon when 120px would erase the names. */
+@container matchboard (max-width: 640px) {
+  .body {
+    grid-template-columns: minmax(0, 76px) minmax(40px, 1fr) auto minmax(40px, 1fr) minmax(0, 76px);
+  }
+  .sc { min-width: 104px; padding: 0 10px; }
+}
+
+@media (max-width: 720px) {
+  .star {
+    left: 12px;
+    top: 12px;
+    transform: none;
+    width: 18px;
+    height: 18px;
+    font-size: 14px;
+    color: #9aa7b8;
+  }
+  .star.on { color: #4cb4e5; }
+  .star::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+  .body {
+    grid-template-columns: minmax(26px, 1fr) auto minmax(26px, 1fr);
+    grid-template-areas:
+      "when when status"
+      "home score away";
+    row-gap: 8px;
+    min-height: 0;
+    padding: 12px 12px 14px;
+  }
+  .has-star .when { padding-left: 20px; }
+  .when, .status { align-self: center; }
+  .side { gap: 5px; }
+  .side :deep(.name-text) { font-size: 12px; }
+  .logo {
+    width: 26px;
+    height: 26px;
+    flex-basis: 26px;
+  }
+  .logo :deep(img.team-crest) {
+    width: 18px !important;
+    height: 18px !important;
+    min-width: 18px;
+    min-height: 18px;
+  }
+  .logo :deep(.team-crest--fallback) {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px;
+    min-height: 26px;
+    font-size: 10px !important;
+  }
+  .sc {
+    min-width: 56px;
+    padding: 0 4px;
+    font-size: 24px;
+  }
+  .pens { font-size: 11px; }
+  .bone { height: 10px; }
+  .bone.score { width: 48px; }
+}
+</style>
