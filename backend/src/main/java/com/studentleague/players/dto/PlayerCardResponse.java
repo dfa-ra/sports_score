@@ -26,6 +26,7 @@ public record PlayerCardResponse(
     public record MatchHistoryItem(
             UUID matchId,
             Instant scheduledAt,
+            Instant startedAt,
             String tournamentName,
             String homeTeamName,
             String awayTeamName,
@@ -41,7 +42,9 @@ public record PlayerCardResponse(
             int assists,
             int yellowCards,
             int redCards,
-            Integer minutesPlayed
+            Integer minutesPlayed,
+            String forfeit,
+            String forfeitReason
     ) {
     }
 }

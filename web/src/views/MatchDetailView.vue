@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { bindActiveTab } from '../lib/scrollActive'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import api from '../api/client'
 import { useAuthStore } from '../stores/auth'
-import { eventLabel, formatClock, formatWhen, isOwnGoal, labelOf, periodLabel, playerTag } from '../lib/format'
-import { registeredName } from '../lib/playerTitle'
-import { buildPeriodBlocks, compareMatchEvents, eventMinute, eventOnHomeSide, longKickoff, matchStateLabel, protocolMinute as protocolMinuteOf } from '../lib/match'
+import { eventLabel, isOwnGoal, labelOf, periodLabel, playerTag, statusLabel } from '../lib/format'
+import { nameForms, registeredName } from '../lib/playerTitle'
+import FitName from '../components/FitName.vue'
+import { buildMirrorFeed, compareMatchEvents, eventMinute, eventOnHomeSide, feedMinuteLabel, matchCardWhen, penaltyPair, protocolMinute as protocolMinuteOf, protocolMinuteLimit, publicScore, unplayedCardScore } from '../lib/match'
 import { apiError } from '../lib/errors'
 import { setPageMeta } from '../lib/pageMeta'
 import { loadAllReferees, refereeTitle } from '../lib/referees'
+import { cardScoreText } from '../lib/calendarFeed'
+import { aboutStage, classifyFormPayload, formEntries, keepFormPayload, refereeNames, venueLabel } from '../lib/matchPresentation'
+import { eventsEmptyCopy, isForfeit, matchForfeitLine, STATS_NOTE } from '../lib/forfeit'
+import NotFoundView from './NotFoundView.vue'
 import { useMatchClock } from '../lib/useMatchClock'
 import { useTeamDirectory } from '../lib/useTeamDirectory'
 import { useFavorites } from '../stores/favorites'
@@ -22,9 +28,10 @@ import SquadPlayerSelect from '../components/SquadPlayerSelect.vue'
 import MatchGoalAlerts from '../components/MatchGoalAlerts.vue'
 import MatchLineupBoard from '../components/MatchLineupBoard.vue'
 import MatchShareButton from '../components/MatchShareButton.vue'
-import ScorePop from '../components/ScorePop.vue'
+import PenaltyShootoutAdmin from '../components/PenaltyShootoutAdmin.vue'
 import TeamCrest from '../components/TeamCrest.vue'
 import MatchAnalystStats from '../components/MatchAnalystStats.vue'
+import TechnicalForfeitAdmin from '../components/TechnicalForfeitAdmin.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,8 +45,11 @@ const referees = ref<any[]>([])
 const lineups = ref<any>(null)
 const homeForm = ref<any[]>([])
 const awayForm = ref<any[]>([])
-const allMatches = ref<any[]>([])
+const formError = ref(false)
+const formReady = ref(false)
 const tournament = ref<any>(null)
+const loading = ref(true)
+const eventsState = ref<'loading' | 'ready' | 'error'>('loading')
 const me = ref<any>(null)
 const users = ref<any[]>([])
 const refereeId = ref('')
@@ -64,7 +74,24 @@ function crestForViewport() {
 const crestSize = ref(crestForViewport())
 const homeStarTap = ref(0)
 const awayStarTap = ref(0)
-const tab = ref<'overview' | 'stats' | 'lineups' | 'protocol'>('overview')
+type MatchTab = 'overview' | 'stats' | 'lineups' | 'protocol'
+const matchTabs: MatchTab[] = ['overview', 'stats', 'lineups', 'protocol']
+const tabBar = ref<HTMLElement | null>(null)
+bindActiveTab(tabBar)
+const tab = computed<MatchTab>(() => {
+  const raw = String(route.query.tab || '')
+  return matchTabs.includes(raw as MatchTab) ? raw as MatchTab : 'overview'
+})
+function setTab(next: MatchTab) {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key === 'tab') continue
+    if (typeof value === 'string' && value) query[key] = value
+  }
+  if (next !== 'overview') query.tab = next
+  if (String(route.query.tab || '') === (query.tab || '')) return
+  void router.replace({ query })
+}
 const connected = ref(false)
 const error = ref('')
 const ok = ref('')
@@ -72,7 +99,7 @@ const pending = ref(false)
 const missing = ref(false)
 const teams = useTeamDirectory()
 const fav = useFavorites()
-const { minute, expired, cap } = useMatchClock(match)
+const { minute, expired } = useMatchClock(match)
 let client: Client | null = null
 let pollTimer = 0
 
@@ -81,37 +108,89 @@ const timeline = computed(() =>
     .filter((event) => !event.voided)
     .sort(compareMatchEvents),
 )
-const headToHead = computed(() => {
-  if (!match.value) return []
-  const a = match.value.homeTeamId
-  const b = match.value.awayTeamId
-  return allMatches.value
-    .filter((row) =>
-      (row.status === 'FINISHED' || row.status === 'CANCELLED')
-      && row.id !== match.value.id
-      && ((row.homeTeamId === a && row.awayTeamId === b) || (row.homeTeamId === b && row.awayTeamId === a))
-    )
-    .slice()
-    .sort((x, y) => String(y.scheduledAt || '').localeCompare(String(x.scheduledAt || '')))
-    .slice(0, 5)
-})
+const homeEntries = computed(() => formEntries(homeForm.value, match.value?.homeTeamId, match.value?.id))
+const awayEntries = computed(() => formEntries(awayForm.value, match.value?.awayTeamId, match.value?.id))
+const publicReferees = computed(() => refereeNames(referees.value))
+const stageText = computed(() => aboutStage(match.value, tournament.value))
+const placeText = computed(() => venueLabel(match.value?.venue))
+const heroScore = computed(() => match.value ? cardScoreText(match.value) : '')
+const forfeited = computed(() => isForfeit(match.value))
+const forfeitLine = computed(() => matchForfeitLine(
+  match.value,
+  teams.fullName(match.value?.homeTeamId, match.value?.homeTeamName || 'Команда'),
+  teams.fullName(match.value?.awayTeamId, match.value?.awayTeamName || 'Команда'),
+))
+const forfeitEventsCopy = computed(() => eventsEmptyCopy(match.value))
 
-function formSide(row: any, side: 'home' | 'away') {
-  const id = side === 'home' ? row.homeTeamId : row.awayTeamId
-  const apiName = side === 'home' ? row.homeTeamName : row.awayTeamName
-  const apiLogo = side === 'home' ? row.homeLogoUrl : row.awayLogoUrl
-  return {
-    name: apiName || teams.fullName(id),
-    logo: apiLogo || teams.logo(id),
-  }
+async function onForfeit(next: any) {
+  match.value = { ...(match.value || {}), ...next }
+  if (match.value?.id) await loadEvents(String(match.value.id), true)
 }
+const tournamentTitle = computed(() => tournament.value?.name || match.value?.tournamentName || 'Турнир')
+
+const protocolMinuteMax = computed(() =>
+  protocolMinuteLimit(match.value?.periodLengthSeconds, match.value?.periodCount),
+)
+const mirrorFeed = computed(() => {
+  if (!match.value) return { blocks: [] as ReturnType<typeof buildMirrorFeed>['blocks'], total: '0-0' }
+  return buildMirrorFeed(events.value, match.value)
+})
 const periodBlocks = computed(() => {
   if (!match.value) return []
-  return buildPeriodBlocks(events.value, match.value).map((block) => ({
+  return mirrorFeed.value.blocks.map((block) => ({
     ...block,
-    label: periodLabel(block.period, match.value.sportCode, match.value.periodCount),
+    label: periodLabel(block.period, match.value.sportCode, match.value.periodCount).toLocaleUpperCase('ru-RU'),
   }))
 })
+const feedTotal = computed(() => blockScore(mirrorFeed.value.total))
+
+function feedPlayer(ev: any, role: 'primary' | 'secondary' = 'primary') {
+  const jersey = role === 'secondary' ? ev.secondaryPlayerJersey : ev.playerJersey
+  return playerTag(registeredName(ev, role), jersey)
+}
+
+function feedTitle(ev: any) {
+  if (ev.eventType === 'SUBSTITUTION') {
+    return feedPlayer(ev, 'secondary') || labelOf(eventLabel, ev.eventType)
+  }
+  return feedPlayer(ev) || labelOf(eventLabel, ev.eventType)
+}
+
+function feedTitleId(ev: any) {
+  if (ev.eventType === 'SUBSTITUTION') return ev.secondaryPlayerId || ''
+  return ev.playerId || ''
+}
+
+function titlePerson(ev: any) {
+  const role = ev?.eventType === 'SUBSTITUTION' ? 'secondary' : 'primary'
+  const jersey = role === 'secondary' ? ev?.secondaryPlayerJersey : ev?.playerJersey
+  return { jersey: jersey ?? null, ...nameForms(ev, role) }
+}
+
+function assistPerson(ev: any) {
+  if (!ev || ev.eventType !== 'GOAL' || isOwnGoal(ev)) return null
+  const forms = nameForms(ev, 'secondary')
+  if (!forms.full) return null
+  return { jersey: ev.secondaryPlayerJersey ?? null, ...forms }
+}
+
+function feedDetail(ev: any) {
+  if (isOwnGoal(ev)) return 'автогол'
+  if (ev.eventType === 'GOAL') {
+    const assist = feedPlayer(ev, 'secondary')
+    return assist ? `передача · ${assist}` : ''
+  }
+  if (ev.eventType === 'YELLOW_CARD' || ev.eventType === 'RED_CARD') {
+    return feedPlayer(ev) ? labelOf(eventLabel, ev.eventType) : ''
+  }
+  if (ev.eventType === 'SUBSTITUTION') {
+    const outgoing = feedPlayer(ev)
+    const incoming = feedPlayer(ev, 'secondary')
+    if (!outgoing) return ''
+    return incoming ? `Замена · ${outgoing}` : outgoing
+  }
+  return ''
+}
 
 function shownMinute(ev: { eventType?: string | null; gameTime?: number | null; period?: number | null }) {
   return protocolMinuteOf(ev, match.value?.periodLengthSeconds)
@@ -133,8 +212,6 @@ function playersOf(teamId: string) {
 }
 
 const protocolPlayers = computed(() => playersOf(protocolTeamId.value))
-
-const playerOfTheMatchName = computed(() => registeredName(match.value?.playerOfTheMatch))
 
 const goalPlayerOptions = computed(() => {
   if (!match.value) return []
@@ -250,7 +327,7 @@ function protocolExtra(ev: {
 }) {
   if (isOwnGoal(ev)) return ''
   const second = playerTag(registeredName(ev, 'secondary'), ev.secondaryPlayerJersey)
-  if (ev.eventType === 'GOAL' && second) return `· пас ${second}`
+  if (ev.eventType === 'GOAL' && second) return `· передача ${second}`
   if (ev.eventType === 'SUBSTITUTION' && second) return `→ ${second}`
   return ''
 }
@@ -273,6 +350,8 @@ const assignedReferee = computed(() => {
   return referees.value.some((row) => row.refereeId === id)
 })
 const canUsePad = computed(() => auth.canManageLeague || assignedReferee.value)
+const shootoutScore = computed(() => (match.value && penaltyPair(match.value) ? publicScore(match.value) : ''))
+const pendingScore = computed(() => unplayedCardScore(match.value?.status))
 
 function isCaptainOf(teamId?: string) {
   if (!me.value?.id || !teamId) return false
@@ -286,78 +365,96 @@ function typedMinute(eventId: string) {
   return Number(value)
 }
 
-async function load() {
-  const id = route.params.id
-  missing.value = false
+function describeMatch(homeName: string, awayName: string) {
+  const base = `Лига ИТМО: матч ${homeName} — ${awayName}`
+  const status = match.value?.status
+  if (status !== 'LIVE' && status !== 'PAUSED' && status !== 'FINISHED') return base
+  return `${base}, счёт ${Number(match.value?.homeScore ?? 0)}:${Number(match.value?.awayScore ?? 0)}`
+}
+
+async function loadEvents(id: string, quiet = false) {
+  if (!quiet) eventsState.value = 'loading'
   try {
-  await teams.load()
-  const [m, e, r, l] = await Promise.all([
+    const { data } = await api.get(`/matches/${id}/events`)
+    if (String(route.params.id || '') !== id) return
+    events.value = Array.isArray(data) ? data : []
+    syncDrafts()
+    eventsState.value = 'ready'
+  } catch {
+    if (String(route.params.id || '') !== id) return
+    if (!quiet || eventsState.value !== 'ready') eventsState.value = 'error'
+  }
+}
+
+let pageTicket = 0
+async function load() {
+  const ticket = ++pageTicket
+  const id = String(route.params.id || '')
+  missing.value = false
+  if (!match.value) loading.value = true
+  void loadEvents(id)
+  try {
+  const directory = teams.load()
+  const [m, r, l] = await Promise.all([
     api.get(`/matches/${id}`),
-    api.get(`/matches/${id}/events`),
     api.get(`/matches/${id}/referees`),
     api.get(`/matches/${id}/lineups`),
+    directory,
   ])
+  if (ticket !== pageTicket || String(route.params.id || '') !== id) return
   match.value = m.data
+  syncDrafts()
+  error.value = ''
   const homeName = teams.fullName(m.data.homeTeamId)
   const awayName = teams.fullName(m.data.awayTeamId)
-  setPageMeta({
+  const publish = () => setPageMeta({
     title: `${homeName} — ${awayName}`,
-    description: `Матч ${homeName} — ${awayName}. Счёт, протокол и составы.`,
+    description: describeMatch(homeName, awayName),
     path: `/matches/${id}`,
   })
+  publish()
+  void nextTick(publish)
   motmPlayerId.value = m.data.playerOfTheMatch?.playerId || ''
   homeKeeperId.value = m.data.homeGoalkeeper?.playerId || ''
   awayKeeperId.value = m.data.awayGoalkeeper?.playerId || ''
-  events.value = e.data
-  syncDrafts()
   referees.value = r.data
   lineups.value = l.data
   if (!protocolTeamId.value) protocolTeamId.value = m.data.homeTeamId
   homeRoster.value = []
   awayRoster.value = []
-  if (auth.canManageLeague) {
-    try {
-      const [homeMembers, awayMembers] = await Promise.all([
-        api.get(`/teams/${m.data.homeTeamId}/members`),
-        api.get(`/teams/${m.data.awayTeamId}/members`),
-      ])
-      homeRoster.value = homeMembers.data ?? []
-      awayRoster.value = awayMembers.data ?? []
-    } catch {
-      homeRoster.value = []
-      awayRoster.value = []
-    }
+  const forms = loadForms(m.data.homeTeamId, m.data.awayTeamId)
+  const tournamentReq = api.get(`/tournaments/${m.data.tournamentId}`)
+    .then((res) => res.data)
+    .catch(() => null)
+  const membersReq = auth.canManageLeague
+    ? Promise.all([
+      api.get(`/teams/${m.data.homeTeamId}/members`),
+      api.get(`/teams/${m.data.awayTeamId}/members`),
+    ]).then(([homeMembers, awayMembers]) => ({
+      home: homeMembers.data ?? [],
+      away: awayMembers.data ?? [],
+    })).catch(() => ({ home: [] as any[], away: [] as any[] }))
+    : Promise.resolve(null)
+  const meReq = auth.isAuthenticated
+    ? api.get('/players/me').then((res) => res.data).catch(() => null)
+    : Promise.resolve(undefined)
+  const refereesReq = auth.canManageLeague ? loadAllReferees() : Promise.resolve(null)
+  const [tournamentData, members, meData, refereeUsers] = await Promise.all([
+    tournamentReq,
+    membersReq,
+    meReq,
+    refereesReq,
+    forms,
+  ])
+  if (ticket !== pageTicket) return
+  tournament.value = tournamentData
+  if (members) {
+    homeRoster.value = members.home
+    awayRoster.value = members.away
   }
-  try {
-    const [hf, af, games] = await Promise.all([
-      api.get(`/teams/${m.data.homeTeamId}/form`, { params: { limit: 5 } }),
-      api.get(`/teams/${m.data.awayTeamId}/form`, { params: { limit: 5 } }),
-      api.get('/matches', { params: { size: 100, sort: 'scheduledAt,desc' } }),
-    ])
-    homeForm.value = hf.data
-    awayForm.value = af.data
-    allMatches.value = games.data.content ?? []
-  } catch {
-    homeForm.value = []
-    awayForm.value = []
-    allMatches.value = []
-  }
-  try {
-    const { data } = await api.get(`/tournaments/${m.data.tournamentId}`)
-    tournament.value = data
-  } catch {
-    tournament.value = null
-  }
-  if (auth.isAuthenticated) {
-    try {
-      const { data } = await api.get('/players/me')
-      me.value = data
-    } catch {
-      me.value = null
-    }
-  }
-  if (auth.canManageLeague) {
-    users.value = await loadAllReferees()
+  if (meData !== undefined) me.value = meData
+  if (refereeUsers) {
+    users.value = refereeUsers
     const stillListed = users.value.some((user) => user.id === refereeId.value)
     if (!refereeId.value || !stillListed) {
       const assignedId = referees.value.find((row) =>
@@ -366,34 +463,97 @@ async function load() {
       refereeId.value = assignedId || users.value[0]?.id || ''
     }
   }
+  error.value = ''
   } catch (e: any) {
+    if (ticket !== pageTicket) return
     const status = e?.response?.status
     if (status === 400 || status === 404) {
       match.value = null
       missing.value = true
+      error.value = ''
       return
     }
-    error.value = apiError(e, 'Матч не загрузился.')
+    if (!match.value) error.value = 'Матч не загрузился'
+  } finally {
+    if (ticket === pageTicket) loading.value = false
   }
 }
 
-function eventSignature(list: any[]) {
-  return list.map((ev) => `${ev.id}:${ev.voided}:${ev.gameTime}:${ev.playerId ?? ''}:${ev.secondaryPlayerId ?? ''}`).join('|')
+let formTicket = 0
+let formPending = false
+async function loadForms(homeTeamId?: string, awayTeamId?: string) {
+  const ticket = ++formTicket
+  formPending = true
+  const matchId = String(route.params.id || '')
+  const stillThisMatch = () => ticket === formTicket && matchId === String(route.params.id || '')
+  try {
+    if (!homeTeamId || !awayTeamId) {
+      if (!stillThisMatch()) return
+      homeForm.value = []
+      awayForm.value = []
+      formError.value = false
+      formReady.value = true
+      return
+    }
+    const [hf, af] = await Promise.all([
+      api.get(`/teams/${homeTeamId}/form`, { params: { limit: 5 } }),
+      api.get(`/teams/${awayTeamId}/form`, { params: { limit: 5 } }),
+    ])
+    const homeRaw = keepFormPayload(ticket, formTicket, matchId, String(route.params.id || ''), hf.data)
+    const awayRaw = keepFormPayload(ticket, formTicket, matchId, String(route.params.id || ''), af.data)
+    if (!stillThisMatch()) return
+    if (homeRaw == null || awayRaw == null) {
+      formError.value = true
+      return
+    }
+    if (match.value && (String(match.value.homeTeamId) !== String(homeTeamId) || String(match.value.awayTeamId) !== String(awayTeamId))) {
+      formError.value = true
+      return
+    }
+    const home = classifyFormPayload(homeRaw, homeTeamId, matchId)
+    const away = classifyFormPayload(awayRaw, awayTeamId, matchId)
+    if (!stillThisMatch()) return
+    if (!home.ok || !away.ok) {
+      formError.value = true
+      return
+    }
+    homeForm.value = home.rows
+    awayForm.value = away.rows
+    formError.value = false
+    formReady.value = true
+  } catch {
+    if (!stillThisMatch()) return
+    formError.value = true
+  } finally {
+    if (ticket === formTicket) formPending = false
+  }
+}
+
+function markClass(mark: string) {
+  if (mark === 'В') return 'win'
+  if (mark === 'Н') return 'draw'
+  return 'loss'
+}
+
+function blockScore(value?: string | null) {
+  if (!value) return ''
+  const parts = String(value).split('-')
+  if (parts.length !== 2) return value
+  return `${parts[0]} : ${parts[1]}`
 }
 
 async function refreshLive() {
   if (pending.value || !route.params.id) return
-  const id = route.params.id
-  const [m, e] = await Promise.all([
+  const id = String(route.params.id || '')
+  const [m] = await Promise.all([
     api.get(`/matches/${id}`),
-    api.get(`/matches/${id}/events`),
+    loadEvents(id, true),
   ])
+  if (String(route.params.id || '') !== id) return
+  const needsForm = !formReady.value && !formError.value && !formPending
   match.value = { ...match.value, ...m.data }
-  const next = e.data ?? []
-  if (eventSignature(next) !== eventSignature(events.value)) {
-    events.value = next
-    syncDrafts()
-  }
+  if (needsForm) void loadForms(match.value?.homeTeamId, match.value?.awayTeamId)
+  error.value = ''
 }
 
 function mergeLive(live: any) {
@@ -627,7 +787,7 @@ onMounted(async () => {
         const live = JSON.parse(message.body)
         mergeLive(live)
         if (live.type === 'PERIOD_CHANGED' || live.type === 'MATCH_STARTED') {
-          api.get(`/matches/${route.params.id}/events`).then(({ data }) => { events.value = data })
+          void loadEvents(String(route.params.id || ''), true)
         }
       })
     },
@@ -641,6 +801,21 @@ onMounted(async () => {
   }, 4_000)
 })
 
+watch(() => route.fullPath, () => {
+  if (!match.value || missing.value) return
+  const id = String(route.params.id || '')
+  const homeName = teams.fullName(match.value.homeTeamId, match.value.homeTeamName || 'Команда')
+  const awayName = teams.fullName(match.value.awayTeamId, match.value.awayTeamName || 'Команда')
+  void nextTick(() => {
+    if (!match.value || String(route.params.id || '') !== id) return
+    setPageMeta({
+      title: `${homeName} — ${awayName}`,
+      description: describeMatch(homeName, awayName),
+      path: `/matches/${id}`,
+    })
+  })
+})
+
 onUnmounted(() => {
   window.removeEventListener('resize', applyCrest)
   if (pollTimer) window.clearInterval(pollTimer)
@@ -650,74 +825,65 @@ onUnmounted(() => {
 
 <template>
   <MatchGoalAlerts headless />
-  <section v-if="match" class="stack">
-    <RouterLink class="league-bar" to="/table">
-      {{ tournament?.name || 'Матч' }}
-      <span>›</span>
-    </RouterLink>
-
-    <h1 class="match-title">{{ teams.fullName(match.homeTeamId) }} — {{ teams.fullName(match.awayTeamId) }}</h1>
-
-    <div class="board" :class="{ 'live-pulse': match.status === 'LIVE' }">
-      <p class="when">{{ longKickoff(match.scheduledAt) }}</p>
-      <div class="club">
-        <button
-          class="star"
-          type="button"
-          :class="{ on: fav.hasTeam(match.homeTeamId) }"
-          :aria-label="teams.fullName(match.homeTeamId)"
-          @click="tapTeamStar('home', match.homeTeamId)"
-        ><span class="star-glyph" :key="homeStarTap" :class="{ 'star-tap': homeStarTap }">★</span></button>
-        <RouterLink class="who" :to="`/teams/${match.homeTeamId}`">
-          <TeamCrest enter-once :src="teams.logo(match.homeTeamId)" :name="teams.fullName(match.homeTeamId)" :size="crestSize" />
-          <strong>{{ teams.fullName(match.homeTeamId) }}</strong>
-        </RouterLink>
+  <section v-if="loading" class="match-state" role="status">
+    <p>Загрузка матча…</p>
+    <span class="bar"></span>
+    <span class="bar short"></span>
+  </section>
+  <section v-else-if="match" class="stack match-page">
+    <header class="pitch">
+      <div class="pitch-top">
+        <RouterLink v-if="match.tournamentId" :to="`/tournaments/${match.tournamentId}`">‹ {{ tournamentTitle }}</RouterLink>
+        <span v-else>‹ {{ tournamentTitle }}</span>
+        <span class="pitch-chips">
+          <i class="pill" :class="(match.status || '').toLowerCase()">{{ statusLabel[match.status] || match.status }}</i>
+          <i v-if="forfeited" class="pill forfeit"><span class="chip-full">Техническое поражение</span><span class="chip-short">ТП</span></i>
+        </span>
       </div>
-      <div class="center">
-        <p class="score"><ScorePop :value="match.homeScore" /> - <ScorePop :value="match.awayScore" /></p>
-        <p v-if="playerOfTheMatchName" :key="match.playerOfTheMatch.playerId" class="motm motm-enter">
-          <span>Игрок матча</span>
-          <RouterLink class="motm-who" :to="`/players/${match.playerOfTheMatch.playerId}`">{{ playerOfTheMatchName }}</RouterLink>
-        </p>
-        <p v-if="match.status === 'LIVE' || match.status === 'PAUSED'" class="clock" :class="{ expired }">
-          <template v-if="minute != null">{{ minute }}' · </template>{{ periodLabel(match.period, match.sportCode, match.periodCount) }}
-        </p>
-        <p v-else-if="match.status === 'SCHEDULED'" class="muted clock-note">
-          {{ match.periodCount }} × {{ formatClock(cap) }}
-        </p>
+      <div class="pitch-score">
+        <div class="pitch-side">
+          <button class="fav-star" type="button" :class="{ on: fav.hasTeam(match.homeTeamId) }" :aria-label="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')" @click="tapTeamStar('home', match.homeTeamId)">★</button>
+          <RouterLink class="pitch-who" :to="`/teams/${match.homeTeamId}`">
+            <TeamCrest :src="teams.logo(match.homeTeamId)" :name="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')" :size="72" />
+            <strong>{{ teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда') }}</strong>
+          </RouterLink>
+        </div>
+        <div class="nums">
+          <b>{{ heroScore }}</b>
+          <p v-if="shootoutScore && !pendingScore" class="pens">{{ shootoutScore }}</p>
+          <p v-if="match.status === 'LIVE' || match.status === 'PAUSED'" class="clock" :class="{ expired }">
+            <template v-if="minute != null">{{ minute }}' · </template>{{ periodLabel(match.period, match.sportCode, match.periodCount) }}
+          </p>
+        </div>
+        <div class="pitch-side away">
+          <RouterLink class="pitch-who" :to="`/teams/${match.awayTeamId}`">
+            <TeamCrest :src="teams.logo(match.awayTeamId)" :name="teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда')" :size="72" />
+            <strong>{{ teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда') }}</strong>
+          </RouterLink>
+          <button class="fav-star" type="button" :class="{ on: fav.hasTeam(match.awayTeamId) }" @click="tapTeamStar('away', match.awayTeamId)">★</button>
+        </div>
       </div>
-      <div class="club away">
-        <RouterLink class="who" :to="`/teams/${match.awayTeamId}`">
-          <TeamCrest enter-once :src="teams.logo(match.awayTeamId)" :name="teams.fullName(match.awayTeamId)" :size="crestSize" />
-          <strong>{{ teams.fullName(match.awayTeamId) }}</strong>
-        </RouterLink>
-        <button
-          class="star"
-          type="button"
-          :class="{ on: fav.hasTeam(match.awayTeamId) }"
-          @click="tapTeamStar('away', match.awayTeamId)"
-        ><span class="star-glyph" :key="awayStarTap" :class="{ 'star-tap': awayStarTap }">★</span></button>
-      </div>
-      <div class="under">
-        <p class="state">
-          <i v-if="match.status === 'LIVE'" class="live-dot" aria-hidden="true" />
-          {{ matchStateLabel(match.status) }}
-        </p>
-        <MatchShareButton
-          :home-name="teams.fullName(match.homeTeamId)"
-          :away-name="teams.fullName(match.awayTeamId)"
-          :home-score="match.homeScore"
-          :away-score="match.awayScore"
-        />
-      </div>
-    </div>
-
-    <p v-if="match.venue?.trim()" class="venue-line">{{ match.venue.trim() }}</p>
+      <p v-if="forfeitLine" class="forfeit-line">{{ forfeitLine }}</p>
+      <p class="pitch-meta" :class="{ 'forfeit-meta': forfeited }"><span>{{ matchCardWhen(match) }}</span><span v-if="placeText" class="venue"> · {{ placeText }}</span></p>
+      <MatchShareButton
+        :home-name="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')"
+        :away-name="teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда')"
+        :home-score="match.homeScore"
+        :away-score="match.awayScore"
+        :score-text="heroScore"
+      />
+    </header>
 
     <p v-if="error" class="form-error">{{ error }}</p>
     <p v-if="ok" class="form-ok">{{ ok }}</p>
 
-    <AdminOnly v-if="auth.canManageLeague" title="Для админа" :open="match.status === 'FINISHED'">
+    <AdminOnly v-if="auth.canManageLeague" title="Для админа" :open="match.status === 'FINISHED' || forfeited">
+      <TechnicalForfeitAdmin
+        :match="match"
+        :home-name="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')"
+        :away-name="teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда')"
+        @updated="onForfeit"
+      />
       <CopyChip :value="String(match.id)" label="Скопировать id матча" />
       <form v-if="match.status === 'FINISHED'" class="stack motm-form" @submit.prevent="savePlayerOfTheMatch()">
         <h2>Игрок матча</h2>
@@ -762,8 +928,19 @@ onUnmounted(() => {
         </label>
         <button class="btn" type="submit" :disabled="pending">Сохранить вратарей</button>
       </form>
+      <PenaltyShootoutAdmin
+        v-if="match.bracketRound && match.status === 'FINISHED' && match.homeScore === match.awayScore"
+        :match-id="String(match.id)"
+        :home-team-id="match.homeTeamId"
+        :away-team-id="match.awayTeamId"
+        :home-label="teams.fullName(match.homeTeamId)"
+        :away-label="teams.fullName(match.awayTeamId)"
+        :home-score="match.homeScore"
+        :away-score="match.awayScore"
+        @saved="load"
+      />
       <h2>Протокол</h2>
-      <p class="muted">Гол, жёлтая или красная. У гола можно отметить автогол: очко уходит сопернику, в бомбардиры этот гол не идёт, передачи нет. Забившего и ассистента можно сменить. Минута — от начала матча, как её увидит зритель: во втором тайме 2×15 это 16' и дальше, не время на табло. Зрители видят счёт без убранных голов.</p>
+      <p class="muted">Гол, жёлтая или красная. У гола можно отметить автогол: очко уходит сопернику, в бомбардиры этот гол не идёт, передачи нет. Забившего и того, кто отдал передачу, можно сменить. Минута — от начала матча, как её увидит зритель: во втором тайме 2×15 это 16' и дальше, не время на табло. Зрители видят счёт без убранных голов.</p>
       <form class="stack protocol-form" @submit.prevent="addProtocolEvent">
         <label class="field">Событие
           <select v-model="protocolType">
@@ -787,7 +964,7 @@ onUnmounted(() => {
           </select>
         </label>
         <label class="field">Минута от начала
-          <input v-model.number="protocolMinute" type="number" min="0" max="200" required />
+          <input v-model.number="protocolMinute" type="number" min="0" :max="protocolMinuteMax" required />
         </label>
         <label v-if="protocolType === 'GOAL'" class="check-line">
           <input v-model="protocolOwnGoal" type="checkbox" />
@@ -819,24 +996,24 @@ onUnmounted(() => {
             />
             Автогол
           </label>
-          <span v-if="!ownGoalDrafts[ev.id]" class="field player">Ассистент
+          <span v-if="!ownGoalDrafts[ev.id]" class="field player">Отдал передачу
             <SquadPlayerSelect
               v-model="assistDrafts[ev.id]"
               :options="assistOptions(ev.id)"
-              empty-label="без ассистента"
+              empty-label="Без передачи"
               :fallback="registeredName(ev, 'secondary')"
               :disabled="pending"
             />
           </span>
         </template>
         <label class="field minute">Минута от начала
-          <input v-model.number="minuteDrafts[ev.id]" type="number" min="0" max="200" />
+          <input v-model.number="minuteDrafts[ev.id]" type="number" min="0" :max="protocolMinuteMax" />
         </label>
         <button
           v-if="ev.eventType === 'GOAL'"
           class="btn secondary"
           type="button"
-          title="Сохранить забившего, ассистента и минуту"
+          title="Сохранить гол, передачу и минуту"
           :disabled="pending"
           @click="saveGoal(ev)"
         >Сохранить</button>
@@ -869,111 +1046,128 @@ onUnmounted(() => {
       </form>
     </AdminOnly>
 
-    <div class="fs-tabs">
-      <button type="button" :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Обзор</button>
-      <button type="button" :class="{ on: tab === 'stats' }" @click="tab = 'stats'">Статистика</button>
-      <button type="button" :class="{ on: tab === 'lineups' }" @click="tab = 'lineups'">Составы</button>
-      <button type="button" :class="{ on: tab === 'protocol' }" @click="tab = 'protocol'">Протокол</button>
+    <div ref="tabBar" class="match-tabs" role="tablist">
+      <button type="button" :class="{ on: tab === 'overview' }" @click="setTab('overview')"><span class="tab-label">Обзор</span></button>
+      <button type="button" :class="{ on: tab === 'stats' }" @click="setTab('stats')"><span class="tab-label"><span class="full">Статистика</span><span class="short">Стат.</span></span></button>
+      <button type="button" :class="{ on: tab === 'lineups' }" @click="setTab('lineups')"><span class="tab-label">Составы</span></button>
+      <button type="button" :class="{ on: tab === 'protocol' }" @click="setTab('protocol')"><span class="tab-label">Протокол</span></button>
     </div>
 
-    <div v-if="tab === 'overview'" class="stack">
-      <FutsalBoard
-        :match="match"
-        :events="events"
-        :home-label="teams.fullName(match.homeTeamId)"
-        :away-label="teams.fullName(match.awayTeamId)"
-      />
-      <div class="sheet">
-        <template v-if="periodBlocks.length">
-          <section v-for="block in periodBlocks" :key="block.period">
-            <div class="half-head">
-              <span>{{ block.label }}</span>
-              <span>{{ block.score }}</span>
-            </div>
-            <div
-              v-for="ev in block.items"
-              :key="ev.id"
-              class="ev"
-              :class="[ev.home ? 'home' : 'away', { 'goal-enter': freshGoal(ev) }]"
-            >
-              <span class="who-ev">
-                <b>
-                  <RouterLink v-if="ev.playerId" :to="`/players/${ev.playerId}`">{{ playerTag(registeredName(ev), ev.playerJersey) || labelOf(eventLabel, ev.eventType) }}</RouterLink>
-                  <template v-else>{{ playerTag(registeredName(ev), ev.playerJersey) || labelOf(eventLabel, ev.eventType) }}</template>
-                </b>
-                <em v-if="isOwnGoal(ev)" class="own-tag">Автогол</em>
-                <span v-if="ev.eventType === 'GOAL' && !isOwnGoal(ev) && registeredName(ev, 'secondary')" class="line">
-                  пас {{ playerTag(registeredName(ev, 'secondary'), ev.secondaryPlayerJersey) }}
+    <div v-if="tab === 'overview'" class="overview">
+      <div class="stack">
+        <FutsalBoard
+          :match="match"
+          :events="events"
+          :home-label="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')"
+          :away-label="teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда')"
+        />
+        <section class="card events">
+          <header><b>События</b><span>{{ heroScore }}</span></header>
+          <div v-if="eventsState === 'loading'" class="events-pending" role="status">
+            <span v-for="n in 5" :key="n" class="events-skel" />
+            <p>Загрузка событий…</p>
+          </div>
+          <div v-else-if="eventsState === 'error'" class="events-error">
+            <p>Не удалось загрузить события</p>
+            <button class="btn secondary events-retry" type="button" @click="loadEvents(String(match.id))">Повторить</button>
+          </div>
+          <template v-else-if="forfeited">
+            <p class="empty-events">{{ forfeitEventsCopy }}</p>
+            <p class="muted empty-hint">{{ STATS_NOTE }}</p>
+          </template>
+          <template v-else-if="!periodBlocks.length">
+            <p class="empty-events">Событий пока нет</p>
+            <p class="muted empty-hint">Появятся после первого события матча</p>
+          </template>
+          <template v-else>
+            <section v-for="block in periodBlocks" :key="block.period">
+              <div class="half">
+                <span>{{ block.label }}</span>
+                <span>{{ blockScore(block.score) }}</span>
+              </div>
+              <div v-for="ev in block.items" :key="ev.id" class="ev" :class="[ev.home ? 'home' : 'away', { goal: !!ev.scoreline, 'goal-enter': freshGoal(ev) }]">
+                <em class="min">{{ feedMinuteLabel(ev, match.periodLengthSeconds) }}</em>
+                <i class="mark" :class="ev.eventType.toLowerCase()" />
+                <span v-if="ev.scoreline" class="run">{{ blockScore(ev.scoreline) }}</span>
+                <div class="who">
+                  <b>
+                    <RouterLink v-if="feedTitleId(ev)" class="who-link" :to="`/players/${feedTitleId(ev)}`">
+                      <span class="who-plain">{{ feedTitle(ev) }}</span>
+                      <span class="who-fit">
+                        <span v-if="titlePerson(ev).jersey != null" class="shirt">#{{ titlePerson(ev).jersey }}</span>
+                        <FitName :full="titlePerson(ev).full" :short="titlePerson(ev).short" />
+                      </span>
+                    </RouterLink>
+                    <template v-else>
+                      <span class="who-plain">{{ feedTitle(ev) }}</span>
+                      <span class="who-fit">
+                        <span v-if="titlePerson(ev).jersey != null" class="shirt">#{{ titlePerson(ev).jersey }}</span>
+                        <FitName :full="titlePerson(ev).full" :short="titlePerson(ev).short" />
+                      </span>
+                    </template>
+                  </b>
+                  <span v-if="feedDetail(ev)" class="assist">
+                    <span class="assist-plain">{{ feedDetail(ev) }}</span>
+                    <span v-if="assistPerson(ev)" class="assist-fit">
+                      <span class="assist-kind">передача ·</span>
+                      <span class="assist-person">
+                        <span v-if="assistPerson(ev)?.jersey != null" class="shirt">#{{ assistPerson(ev)?.jersey }}</span>
+                        <FitName :full="assistPerson(ev)?.full || ''" :short="assistPerson(ev)?.short || ''" />
+                      </span>
+                    </span>
+                  </span>
+                </div>
+              </div>
+            </section>
+            <div class="total"><span>ИТОГ</span><b>{{ feedTotal }}</b></div>
+          </template>
+        </section>
+      </div>
+      <aside class="rail">
+        <section class="card">
+          <header><b>Форма</b><span>последние 5</span></header>
+          <div v-if="formError" class="fail">
+            <p>Форма не загрузилась</p>
+            <button class="btn secondary" type="button" @click="loadForms(match.homeTeamId, match.awayTeamId)">Повторить</button>
+          </div>
+          <p v-else-if="!formReady" class="muted">Загрузка…</p>
+          <template v-else>
+            <div class="form-row">
+              <TeamCrest :src="teams.logo(match.homeTeamId)" :name="teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда')" :size="28" />
+              <b>{{ teams.fullName(match.homeTeamId, match.homeTeamName || 'Команда') }}</b>
+              <span class="marks">
+                <span v-for="(mark, index) in homeEntries" :key="`h-${index}`" class="mark-pip">
+                  <i :class="markClass(mark.letter)">{{ mark.letter }}</i>
+                  <em v-if="mark.technical" class="tp-mini">ТП</em>
                 </span>
-                <span v-if="ev.scoreline" class="line">{{ ev.scoreline }}</span>
+                <em v-if="!homeEntries.length">нет матчей</em>
               </span>
-              <i class="mark" :class="ev.eventType.toLowerCase()" />
-              <em v-if="shownMinute(ev) != null">{{ shownMinute(ev) }}'</em>
             </div>
-          </section>
-        </template>
-        <p v-else class="empty-line">Событий нет.</p>
-      </div>
-      <div class="stack recent">
-        <div class="panel">
-          <h2>Последние игры {{ teams.fullName(match.homeTeamId) }}</h2>
-          <RouterLink
-            v-for="f in homeForm"
-            :key="f.id"
-            class="recent-row"
-            :to="`/matches/${f.id}`"
-          >
-            <span class="recent-side home">
-              <TeamCrest :src="formSide(f, 'home').logo" :name="formSide(f, 'home').name" :size="32" />
-              <span class="recent-name">{{ formSide(f, 'home').name }}</span>
-            </span>
-            <span class="recent-score">{{ f.homeScore }}:{{ f.awayScore }}</span>
-            <span class="recent-side away">
-              <TeamCrest :src="formSide(f, 'away').logo" :name="formSide(f, 'away').name" :size="32" />
-              <span class="recent-name">{{ formSide(f, 'away').name }}</span>
-            </span>
-            <span class="recent-when">{{ formatWhen(f.scheduledAt) }}</span>
-          </RouterLink>
-          <p v-if="!homeForm.length" class="muted">Пока нет сыгранных матчей</p>
-        </div>
-        <div class="panel">
-          <h2>Последние игры {{ teams.fullName(match.awayTeamId) }}</h2>
-          <RouterLink
-            v-for="f in awayForm"
-            :key="f.id"
-            class="recent-row"
-            :to="`/matches/${f.id}`"
-          >
-            <span class="recent-side home">
-              <TeamCrest :src="formSide(f, 'home').logo" :name="formSide(f, 'home').name" :size="32" />
-              <span class="recent-name">{{ formSide(f, 'home').name }}</span>
-            </span>
-            <span class="recent-score">{{ f.homeScore }}:{{ f.awayScore }}</span>
-            <span class="recent-side away">
-              <TeamCrest :src="formSide(f, 'away').logo" :name="formSide(f, 'away').name" :size="32" />
-              <span class="recent-name">{{ formSide(f, 'away').name }}</span>
-            </span>
-            <span class="recent-when">{{ formatWhen(f.scheduledAt) }}</span>
-          </RouterLink>
-          <p v-if="!awayForm.length" class="muted">Пока нет сыгранных матчей</p>
-        </div>
-        <div class="panel">
-          <h2>Очные встречи</h2>
-          <p v-for="f in headToHead" :key="f.id" class="muted recent-line">
-            <TeamCrest :src="teams.logo(f.homeTeamId)" :name="teams.fullName(f.homeTeamId)" :size="16" />
-            {{ teams.fullName(f.homeTeamId) }} {{ f.homeScore }}:{{ f.awayScore }} {{ teams.fullName(f.awayTeamId) }}
-            <TeamCrest :src="teams.logo(f.awayTeamId)" :name="teams.fullName(f.awayTeamId)" :size="16" />
-            · {{ formatWhen(f.scheduledAt) }}
-          </p>
-          <p v-if="!headToHead.length" class="muted">Пока не играли друг с другом</p>
-        </div>
-      </div>
-      <div v-if="referees.length || auth.canOfficiate" class="panel stack">
-        <h2>Бригада</h2>
-        <p v-for="r in referees" :key="r.id" class="muted">Судья {{ registeredName(r) || r.email || r.refereeId }}</p>
-        <p v-if="!referees.length" class="muted">Судья не назначен.</p>
-        <RouterLink v-if="canUsePad" class="btn secondary" :to="`/referee/matches/${match.id}`">Открыть пульт</RouterLink>
-      </div>
+            <div class="form-row">
+              <TeamCrest :src="teams.logo(match.awayTeamId)" :name="teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда')" :size="28" />
+              <b>{{ teams.fullName(match.awayTeamId, match.awayTeamName || 'Команда') }}</b>
+              <span class="marks">
+                <span v-for="(mark, index) in awayEntries" :key="`a-${index}`" class="mark-pip">
+                  <i :class="markClass(mark.letter)">{{ mark.letter }}</i>
+                  <em v-if="mark.technical" class="tp-mini">ТП</em>
+                </span>
+                <em v-if="!awayEntries.length">нет матчей</em>
+              </span>
+            </div>
+          </template>
+        </section>
+        <section class="card about">
+          <header><b>О матче</b></header>
+          <dl>
+            <div><dt>Турнир</dt><dd><RouterLink v-if="match.tournamentId" :to="`/tournaments/${match.tournamentId}`">{{ tournamentTitle }}</RouterLink><template v-else>{{ tournamentTitle }}</template></dd></div>
+            <div><dt>Стадия</dt><dd>{{ stageText }}</dd></div>
+            <div><dt>Дата</dt><dd>{{ matchCardWhen(match) }}</dd></div>
+            <div><dt>Место</dt><dd>{{ placeText }}</dd></div>
+            <div><dt>Судьи</dt><dd>{{ publicReferees.length ? publicReferees.join(', ') : 'Судьи не назначены' }}</dd></div>
+          </dl>
+          <RouterLink v-if="canUsePad" class="btn secondary pad" :to="`/referee/matches/${match.id}`">Открыть пульт</RouterLink>
+        </section>
+      </aside>
     </div>
 
     <div v-else-if="tab === 'stats'">
@@ -1001,7 +1195,8 @@ onUnmounted(() => {
 
     <div v-else-if="tab === 'protocol'" class="panel">
       <h2>Протокол</h2>
-      <p v-if="!timeline.length" class="muted">Событий нет.</p>
+      <p v-if="shootoutScore" class="shootout-line">{{ shootoutScore }}</p>
+      <p v-if="!timeline.length" class="muted">Событий пока нет</p>
       <ul class="timeline">
         <li v-for="ev in timeline" :key="ev.id" :class="[protocolSide(ev), { 'goal-enter': freshGoal(ev) }]">
           <span v-if="shownMinute(ev) != null" class="t">{{ shownMinute(ev) }}'</span>
@@ -1012,7 +1207,13 @@ onUnmounted(() => {
               <template v-if="ev.playerId || playerTag(registeredName(ev), ev.playerJersey)">
                 <RouterLink v-if="ev.playerId" class="player-link" :to="`/players/${ev.playerId}`">{{ playerTag(registeredName(ev), ev.playerJersey) || 'Игрок' }}</RouterLink>
                 <template v-else>{{ playerTag(registeredName(ev), ev.playerJersey) }}</template>
-                <template v-if="protocolExtra(ev)"> {{ protocolExtra(ev) }}</template>
+                <template v-if="ev.secondaryPlayerId && ev.eventType === 'GOAL' && !isOwnGoal(ev)">
+                  · передача <RouterLink class="player-link" :to="`/players/${ev.secondaryPlayerId}`">{{ playerTag(registeredName(ev, 'secondary'), ev.secondaryPlayerJersey) }}</RouterLink>
+                </template>
+                <template v-else-if="ev.secondaryPlayerId && ev.eventType === 'SUBSTITUTION'">
+                  → <RouterLink class="player-link" :to="`/players/${ev.secondaryPlayerId}`">{{ playerTag(registeredName(ev, 'secondary'), ev.secondaryPlayerJersey) }}</RouterLink>
+                </template>
+                <template v-else-if="protocolExtra(ev)"> {{ protocolExtra(ev) }}</template>
                 ·
               </template>
               <template v-else-if="isOwnGoal(ev)">Автогол · </template>
@@ -1024,10 +1225,11 @@ onUnmounted(() => {
     </div>
 
   </section>
-  <section v-else-if="missing" class="stack">
-    <h1>Матч не найден</h1>
+  <NotFoundView v-else-if="missing" heading="Матч не найден" />
+  <section v-else-if="error" class="match-state">
+    <strong>Матч не загрузился</strong>
+    <button class="btn secondary" type="button" @click="load">Повторить</button>
   </section>
-  <p v-else-if="error" class="form-error">{{ error }}</p>
 </template>
 
 <style scoped>
@@ -1154,6 +1356,7 @@ onUnmounted(() => {
   letter-spacing: 0.06em;
   font-weight: 800;
 }
+.state.done { text-transform: none; letter-spacing: 0; }
 .score {
   margin: 0.15rem 0;
   font-size: clamp(2rem, 5.4vw, 2.75rem);
@@ -1161,6 +1364,10 @@ onUnmounted(() => {
   line-height: 0.95;
   color: var(--navy);
   white-space: nowrap;
+}
+.score.shootout {
+  font-size: clamp(1.05rem, 3.8vw, 1.7rem);
+  letter-spacing: 0;
 }
 .clock {
   margin: 0.2rem 0 0;
@@ -1201,6 +1408,13 @@ onUnmounted(() => {
 .ev.away em { order: 1; }
 .who-ev { display: grid; gap: 0.1rem; min-width: 0; }
 .who-ev a { color: inherit; }
+.who-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-weight: 800;
+}
 .ev b { font-weight: 800; color: var(--navy); }
 .ev em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
 .line { color: var(--muted); font-size: 0.78rem; font-weight: 700; }
@@ -1313,8 +1527,16 @@ h2 { font-size: 1.2rem; margin-bottom: 0.35rem; }
   flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0.25rem 0;
+  color: inherit;
+  text-decoration: none;
 }
+h2 a { color: inherit; }
 .protocol-form { margin: 0.4rem 0 0.8rem; }
+.shootout-line {
+  margin: 0 0 0.8rem;
+  font-weight: 800;
+  color: var(--navy);
+}
 .check-line {
   display: flex;
   align-items: center;
@@ -1420,5 +1642,653 @@ h2 { font-size: 1.2rem; margin-bottom: 0.35rem; }
     gap: 0.35rem 0.3rem;
   }
   .score { font-size: 1.75rem; }
+}
+.match-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  padding: 1.4rem 1rem;
+  background: #fff;
+  border-radius: 18px;
+  text-align: center;
+}
+.match-state h1 { font-size: 1.4rem; text-transform: none; }
+.bar {
+  display: block;
+  width: min(100%, 28rem);
+  height: 4.5rem;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #d5e0ec 25%, #eef3f8 50%, #d5e0ec 75%);
+  background-size: 200% 100%;
+}
+.bar.short { width: min(100%, 16rem); height: 2.2rem; }
+.pitch {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 22px;
+  padding: 1rem 1.1rem 1.15rem;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.pitch-top, .pitch-score {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pitch-top a, .pitch-top span { color: var(--ice); font-weight: 800; text-decoration: none; }
+.pill {
+  border-radius: 999px;
+  padding: 0.18rem 0.65rem;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 0.75rem;
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+}
+.pill.live { background: var(--status-live-soft); color: #ffd2cb; }
+.pill.paused { background: var(--status-warn-soft); color: #ffe0a8; }
+.pill.finished { background: rgba(255,255,255,0.14); }
+.pill.cancelled { color: rgba(255,255,255,0.65); }
+.pitch-chips { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.pill.forfeit { background: #e5735f; color: #fff; font-family: var(--font-display); }
+.pitch-top .pill.forfeit span { color: #fff; }
+.chip-short { display: none; }
+.forfeit-line {
+  width: 100%;
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.mark-pip { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.tp-mini {
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--danger);
+  color: #fff;
+  font-style: normal;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.pitch-score { margin-top: 0.8rem; align-items: flex-start; }
+.pitch-side {
+  display: grid;
+  grid-template-areas: "star" "who";
+  justify-items: center;
+  align-content: start;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+.pitch-side .fav-star { grid-area: star; }
+.pitch-side .pitch-who { grid-area: who; }
+.pitch-who {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  color: #fff;
+  text-decoration: none;
+  min-width: 0;
+}
+.pitch-who strong {
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  text-transform: none;
+}
+.nums b {
+  display: block;
+  color: #fff;
+  font-size: clamp(2.4rem, 5vw, 3.4rem);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.pens, .clock { margin: 0.15rem 0 0; color: rgba(255,255,255,0.75); font-size: 0.85rem; }
+.pitch-meta { margin: 0.75rem 0 0; color: rgba(255,255,255,0.78); }
+.fav-star {
+  border: 0;
+  background: transparent;
+  color: rgba(255,255,255,0.45);
+  cursor: pointer;
+  font-size: 1rem;
+}
+.fav-star.on { color: var(--ice); }
+.match-tabs {
+  display: flex;
+  gap: 0.2rem;
+  overflow-x: auto;
+  min-width: 0;
+  max-width: 100%;
+  position: sticky;
+  top: 56px;
+  z-index: 4;
+  background: #fff;
+  border-radius: 18px;
+  padding: 0.25rem;
+}
+.match-tabs button {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+  padding: 0.15rem 0.35rem 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.match-tabs .tab-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.05rem 0.42rem;
+  border-bottom: 3px solid transparent;
+  line-height: 1.2;
+}
+.match-tabs button.on { color: var(--navy); }
+.match-tabs button.on .tab-label { border-bottom-color: var(--ice); color: var(--navy); }
+.match-tabs .short { display: none; }
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 0.9rem;
+  align-items: start;
+}
+.card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 0.85rem 0.95rem 1rem;
+  min-width: 0;
+}
+.card header, .half, .total {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  align-items: center;
+}
+.card header b, .half span, .total span { color: var(--navy); }
+.half, .ev { border-top: 1px solid var(--line); padding: 0.45rem 0; }
+.card.events .ev {
+  display: grid;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-top: 0;
+  border-bottom: 0;
+}
+.card.events .ev + .ev { border-top: 1px solid var(--line); }
+.card.events .ev.home.goal { grid-template-columns: 3rem 14px auto minmax(0, 1fr); grid-template-areas: "min mark run who"; }
+.card.events .ev.home:not(.goal) { grid-template-columns: 3rem 14px minmax(0, 1fr); grid-template-areas: "min mark who"; }
+.card.events .ev.away.goal { grid-template-columns: minmax(0, 1fr) auto 14px 3rem; grid-template-areas: "who run mark min"; }
+.card.events .ev.away:not(.goal) { grid-template-columns: minmax(0, 1fr) 14px 3rem; grid-template-areas: "who mark min"; }
+.card.events .min { grid-area: min; width: 3rem; max-width: 3rem; overflow: hidden; text-align: left; padding: 0; }
+.card.events .mark { grid-area: mark; width: 14px; height: 14px; min-width: 14px; min-height: 14px; flex-shrink: 0; justify-self: center; }
+.card.events .run { grid-area: run; }
+.card.events .who { grid-area: who; }
+.card.events .ev .who {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+.card.events .ev.away .who { flex-direction: row-reverse; justify-content: flex-start; text-align: right; }
+.card.events .ev.away .min { text-align: right; }
+.card.events .ev .min {
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.card.events .ev b {
+  display: block;
+  min-width: 0;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card.events .ev b a {
+  color: inherit;
+  text-decoration: none;
+}
+.who-fit, .assist-fit { display: none; }
+.shirt { flex-shrink: 0; }
+.card.events .ev.away .who b {
+  direction: rtl;
+  text-align: right;
+}
+.card.events .ev.away .who b a,
+.card.events .ev.away .who b > span {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline;
+  width: auto;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+.card.events .assist {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card.events .run {
+  justify-self: center;
+  align-self: center;
+  margin: 0;
+  padding: 0 6px;
+  min-height: 22px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: #eef5fb;
+  color: var(--navy);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.events-pending { display: grid; gap: 6px; padding: 8px 0 4px; }
+.events-skel {
+  display: block;
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #d5e0ec 25%, #eef3f8 50%, #d5e0ec 75%);
+  background-size: 200% 100%;
+}
+.events-pending p, .events-error p { margin: 0; color: var(--muted); }
+.events-error { display: grid; justify-items: start; gap: 8px; padding: 8px 0; }
+.events-retry { min-width: 44px; min-height: 44px; }
+.empty-hint { margin: 0; padding: 0 0 4px; }
+.run { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 800; }
+.card.events .half,
+.total {
+  margin-top: 0.35rem;
+  background: #eef5fb;
+  border-radius: 10px;
+  border-top: 0;
+  padding: 0.55rem 0.7rem;
+}
+.card.events .half span,
+.total span,
+.total b { color: var(--navy); font-weight: 800; }
+.total b { font-variant-numeric: tabular-nums; }
+.rail { display: grid; gap: 0.75rem; }
+.form-row, .about dl div {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.4rem 0;
+}
+.form-row b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.form-row .marks { align-self: center; }
+.about dl { margin: 0; }
+.about dl div { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.about dt { color: var(--muted); font-weight: 700; }
+.about dd { margin: 0; text-align: right; color: var(--navy); font-weight: 700; }
+.marks { display: flex; gap: 0.25rem; }
+.marks i {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: var(--muted);
+}
+.marks i.win { background: var(--status-ok); }
+.marks i.draw { background: var(--status-warn); }
+.marks i.loss { background: var(--danger); }
+.marks em { color: var(--muted); font-style: normal; font-size: 0.78rem; }
+.marks .tp-mini {
+  color: #fff;
+  background: var(--danger);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  font-family: var(--font-display);
+}
+.fail { display: grid; justify-items: center; gap: 0.5rem; }
+.pad { justify-self: start; margin-top: 0.6rem; }
+.overview > .stack { align-items: start; min-width: 0; }
+.card.events { align-self: start; height: auto; min-width: 0; max-width: 100%; overflow-x: clip; }
+.empty-events { margin: 0; padding: 0.4rem 0 0.15rem; }
+@media (max-width: 720px) {
+  .match-page { gap: 10px; margin-top: -6px; }
+  .overview { grid-template-columns: 1fr; gap: 12px; }
+  .pitch {
+    box-sizing: border-box;
+    min-height: 152px;
+    border-radius: 16px;
+    padding: 8px 12px 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: stretch;
+    align-items: center;
+    align-content: space-between;
+    text-align: left;
+    gap: 4px 8px;
+  }
+  .pitch-top { grid-column: 1 / -1; min-height: 28px; }
+  .pitch-top a, .pitch-top span {
+    position: relative;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 18px;
+  }
+  .pitch-top a::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--tap-min);
+    transform: translateY(-50%);
+  }
+  .pill { height: 22px; padding: 0 8px; font-size: 11px; line-height: 22px; display: inline-flex; align-items: center; }
+  .pitch-score { grid-column: 1 / -1; margin: 0; align-items: center; }
+  .forfeit-line {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 16px;
+  }
+  .pitch-side {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0;
+  }
+  .pitch-side.away { justify-content: flex-end; }
+  .pitch-who { gap: 2px; }
+  .pitch-who :deep(.team-crest) { width: 36px !important; height: 36px !important; font-size: 12px !important; }
+  .pitch-who strong {
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 800;
+    text-align: center;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: 7.5rem;
+  }
+  .fav-star {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    margin-top: 9px;
+    padding: 0;
+    font-size: 11px;
+    line-height: 18px;
+  }
+  .fav-star::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--tap-min);
+    height: var(--tap-min);
+    transform: translate(-50%, -50%);
+  }
+  .nums b { font-size: 32px; line-height: 1; font-weight: 800; letter-spacing: 0.02em; }
+  .pitch-meta {
+    grid-column: 1;
+    margin: 0;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    text-align: left;
+  }
+  .chip-full { display: none; }
+  .chip-short { display: inline; }
+  .pitch-meta.forfeit-meta .venue { display: none; }
+  .pitch :deep(.share) {
+    grid-column: 2;
+    align-self: center;
+    margin: 0;
+    box-sizing: border-box;
+    width: 104px;
+    height: 32px;
+    border-radius: 16px;
+    font-size: 13px;
+  }
+  .match-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    height: 44px;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    position: static;
+    border-bottom: 1px solid #dce5ee;
+    scrollbar-width: none;
+  }
+  .match-tabs::-webkit-scrollbar { display: none; }
+  .match-tabs button {
+    flex: 0 0 auto;
+    height: 44px;
+    min-width: 0;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 14px;
+    font-weight: 800;
+    text-transform: none;
+  }
+  .match-tabs .tab-label { padding: 0 0 0; border-bottom-width: 3px; font-size: 14px; line-height: 20px; }
+  .match-tabs .full { display: none; }
+  .match-tabs .short { display: inline; }
+  .card { border-radius: 12px; padding: 0 12px 12px; }
+  .card header { height: 36px; }
+  .card header b { font-size: 15px; line-height: 20px; font-weight: 800; text-transform: none; }
+  .card header span { font-size: 14px; font-weight: 700; }
+  .half {
+    height: 40px;
+    margin-top: 4px;
+    border-radius: 10px;
+    border-top: 0;
+    padding: 0 10px;
+    background: #eef5fc;
+    font-size: 13.5px;
+    font-weight: 800;
+  }
+  .card.events .ev {
+    box-sizing: border-box;
+    height: auto;
+    min-height: 44px;
+    padding: 0;
+    align-items: center;
+  }
+  .card.events .ev .who { max-width: 100%; }
+  .card.events .ev b,
+  .card.events .ev b a {
+    display: block;
+    max-width: 100%;
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .card.events .ev.home.goal { grid-template-columns: 28px 14px auto minmax(0, 1fr); }
+  .card.events .ev.home:not(.goal) { grid-template-columns: 28px 14px minmax(0, 1fr); }
+  .card.events .ev.away.goal { grid-template-columns: minmax(0, 1fr) auto 14px 28px; }
+  .card.events .ev.away:not(.goal) { grid-template-columns: minmax(0, 1fr) 14px 28px; }
+  .card.events .min,
+  .card.events .ev .min { width: 28px; max-width: 28px; font-size: 12px; font-weight: 600; }
+  .who-plain { display: none; }
+  .card.events .who-fit {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .card.events .ev b a.who-link,
+  .card.events .ev.away .who b a.who-link {
+    display: flex;
+    direction: ltr;
+    unicode-bidi: normal;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    margin-left: 0;
+    white-space: normal;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  .card.events .ev.away .who b,
+  .card.events .ev.away .who b > span {
+    direction: ltr;
+    unicode-bidi: normal;
+    width: auto;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .card.events .assist { font-size: 11px; line-height: 14px; font-weight: 500; }
+  .card.events .run { font-size: 13px; font-weight: 800; }
+  .card.events .half,
+  .total { height: 40px; margin-top: 4px; border-radius: 10px; border-top: 0; padding: 0 10px; background: #eef5fc; font-weight: 800; }
+  .form-row { padding: 4px 0; }
+  .form-row :deep(.team-crest) { width: 22px !important; height: 22px !important; }
+  .form-row b { font-size: 14px; font-weight: 800; }
+  .marks { gap: 4px; }
+  .marks i { width: 22px; height: 22px; border-radius: 5px; font-size: 11px; }
+  .empty-events { padding: 8px 0 4px; }
+}
+@media (max-width: 719px) {
+  .card.events .ev .who {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+  }
+  .card.events .ev.home .who b,
+  .card.events .ev.home .who .assist {
+    align-self: stretch;
+    max-width: 100%;
+    text-align: left;
+  }
+  .card.events .ev.away .who {
+    flex-direction: column;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .card.events .ev.away .who b,
+  .card.events .ev.away .who .assist {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    margin-left: auto;
+    text-align: right;
+  }
+  .card.events .ev.away .who b,
+  .card.events .ev.away .who b a,
+  .card.events .ev.away .who b > span {
+    direction: ltr;
+    unicode-bidi: normal;
+  }
+  .card.events .ev .assist { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+}
+@media (max-width: 360px) {
+  .card.events .assist:has(.assist-fit) {
+    max-height: none;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 14px;
+  }
+  .card.events .assist:has(.assist-fit) .assist-plain { display: none; }
+  .card.events .assist-fit {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    column-gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 14px;
+  }
+  .card.events .assist-kind {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .card.events .assist-person {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .card.events .assist-person .shirt { flex-shrink: 0; }
+  .card.events .assist-person :deep(.fit-name) {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card.events .ev.away .who .assist,
+  .card.events .ev.away .assist-fit {
+    width: 100%;
+    max-width: 100%;
+    margin-left: auto;
+    justify-content: flex-end;
+    text-align: right;
+  }
 }
 </style>

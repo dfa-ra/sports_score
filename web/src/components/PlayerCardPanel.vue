@@ -2,14 +2,20 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ageLine, formatMatchDay, outcomeMark } from '../lib/format'
+import { unitWord } from '../lib/q2Players'
+import { matchInstant } from '../lib/match'
 import { playerHeader } from '../lib/playerTitle'
 import { useAuthStore } from '../stores/auth'
+import ForfeitName from './ForfeitName.vue'
+import ScoreForfeit from './ScoreForfeit.vue'
 import PlayerAvatar from './PlayerAvatar.vue'
 import TeamCrest from './TeamCrest.vue'
 
 type MatchRow = {
   matchId: string
   scheduledAt?: string
+  startedAt?: string | null
+  status?: string
   tournamentName?: string | null
   homeTeamName?: string
   awayTeamName?: string
@@ -18,13 +24,14 @@ type MatchRow = {
   home?: boolean
   homeScore?: number
   awayScore?: number
-  status?: string
   outcome?: string | null
   goals?: number
   assists?: number
   yellowCards?: number
   redCards?: number
   minutesPlayed?: number | null
+  forfeit?: string | null
+  forfeitReason?: string | null
 }
 
 const STATS: { key: string; label: string }[] = [
@@ -62,7 +69,11 @@ const subtitle = computed(() => {
     || (props.editable && auth.hasRole('CAPTAIN'))
   return captain ? 'Капитан' : (props.card?.position || 'Игрок')
 })
-const history = computed<MatchRow[]>(() => props.card.matchHistory ?? [])
+const history = computed<MatchRow[]>(() =>
+  [...(props.card.matchHistory ?? [])].sort((a, b) =>
+    String(matchInstant(b) || '').localeCompare(String(matchInstant(a) || '')),
+  ),
+)
 const stats = computed(() => {
   const raw = props.card.statistics
   if (!raw || typeof raw !== 'object') return []
@@ -75,7 +86,7 @@ function marks(row: MatchRow) {
   return [
     row.minutesPlayed != null ? `${row.minutesPlayed}'` : null,
     row.goals ? `${row.goals}Г` : null,
-    row.assists ? `${row.assists}П` : null,
+    row.assists ? `${row.assists} ${unitWord(row.assists, 'assists')}` : null,
     row.yellowCards ? `${row.yellowCards}Ж` : null,
     row.redCards ? `${row.redCards}К` : null,
   ].filter(Boolean).join(' · ')
@@ -85,7 +96,7 @@ function marks(row: MatchRow) {
 <template>
   <div class="wrap">
     <div class="identity">
-      <PlayerAvatar :src="card.avatarUrl" :name="name" :size="76" tile />
+      <PlayerAvatar :src="card.avatarUrl" :name="name" :first-name="card.firstName" :last-name="card.lastName" :size="76" tile />
       <div class="who">
         <h1>{{ name }}</h1>
         <p v-if="header.shirt" class="shirt">{{ header.shirt }}</p>
@@ -127,21 +138,23 @@ function marks(row: MatchRow) {
     <div v-else class="games">
       <p v-if="!history.length" class="muted empty">Матчей пока нет.</p>
       <RouterLink v-for="m in history" :key="m.matchId" class="game" :to="`/matches/${m.matchId}`">
-        <span class="when">{{ formatMatchDay(m.scheduledAt).slice(0, 5) }}</span>
+        <span class="when">{{ formatMatchDay(matchInstant(m)).slice(0, 5) }}</span>
         <span class="sides">
           <span :class="{ own: m.home }">
             <TeamCrest :src="m.homeTeamLogoUrl" :name="m.homeTeamName" :size="16" />
-            {{ m.homeTeamName }}
+            <ForfeitName :match="m" side="home" :name="m.homeTeamName || ''" />
           </span>
           <span :class="{ own: !m.home }">
             <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="16" />
-            {{ m.awayTeamName }}
+            <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" />
           </span>
         </span>
-        <span class="nums">
-          <b>{{ m.homeScore }}</b>
-          <b>{{ m.awayScore }}</b>
-        </span>
+        <ScoreForfeit :match="m">
+          <span class="nums">
+            <b>{{ m.homeScore }}</b>
+            <b>{{ m.awayScore }}</b>
+          </span>
+        </ScoreForfeit>
         <span v-if="m.outcome" class="result" :class="m.outcome.toLowerCase()">{{ outcomeMark[m.outcome] || m.outcome }}</span>
         <span v-if="marks(m)" class="marks">{{ marks(m) }}</span>
       </RouterLink>

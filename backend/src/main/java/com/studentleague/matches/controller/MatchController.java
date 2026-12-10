@@ -11,13 +11,16 @@ import com.studentleague.matches.dto.MatchEventResponse;
 import com.studentleague.matches.dto.MatchLineupsResponse;
 import com.studentleague.matches.dto.MatchRefereeResponse;
 import com.studentleague.matches.dto.MatchResponse;
+import com.studentleague.matches.dto.PenaltyShootoutResponse;
 import com.studentleague.matches.dto.SetMatchLineupRequest;
 import com.studentleague.matches.dto.UpdateMatchRequest;
 import com.studentleague.matches.futsal.FutsalBoardService;
 import com.studentleague.matches.service.AnalystAssignmentService;
 import com.studentleague.matches.service.AnalystStatsService;
+import com.studentleague.matches.service.KickoffRange;
 import com.studentleague.matches.service.MatchLineupService;
 import com.studentleague.matches.service.MatchService;
+import com.studentleague.matches.service.PenaltyShootoutService;
 import com.studentleague.matches.service.RefereeMatchService;
 import com.studentleague.security.UserPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +46,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -58,6 +62,7 @@ public class MatchController {
     private final FutsalBoardService futsalBoardService;
     private final AnalystStatsService analystStatsService;
     private final AnalystAssignmentService analystAssignmentService;
+    private final PenaltyShootoutService penaltyShootoutService;
 
     public MatchController(
             MatchService matchService,
@@ -65,7 +70,8 @@ public class MatchController {
             MatchLineupService matchLineupService,
             FutsalBoardService futsalBoardService,
             AnalystStatsService analystStatsService,
-            AnalystAssignmentService analystAssignmentService
+            AnalystAssignmentService analystAssignmentService,
+            PenaltyShootoutService penaltyShootoutService
     ) {
         this.matchService = matchService;
         this.refereeMatchService = refereeMatchService;
@@ -73,16 +79,37 @@ public class MatchController {
         this.futsalBoardService = futsalBoardService;
         this.analystStatsService = analystStatsService;
         this.analystAssignmentService = analystAssignmentService;
+        this.penaltyShootoutService = penaltyShootoutService;
     }
 
     @GetMapping
-    @Operation(summary = "List matches with optional filters")
+    @Operation(summary = "List matches. from and to bound scheduledAt, inclusive. A YYYY-MM-DD is a Europe/Moscow civil day.")
     public PageResponse<MatchResponse> list(
             @RequestParam(required = false) UUID tournamentId,
             @RequestParam(required = false) MatchStatus status,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) UUID teamId,
             @PageableDefault(size = 20, sort = "scheduledAt", direction = Sort.Direction.ASC) Pageable pageable
     ) {
-        return PageResponse.from(matchService.list(tournamentId, status, pageable));
+        return PageResponse.from(matchService.list(
+                tournamentId,
+                status,
+                KickoffRange.start(from),
+                KickoffRange.end(to),
+                teamId,
+                pageable
+        ));
+    }
+
+    @GetMapping("/next")
+    @Operation(summary = "Next upcoming match by kickoff: live or paused, otherwise the soonest scheduled match from now. Optional tournamentId scopes the open tournament.")
+    public ResponseEntity<MatchResponse> next(@RequestParam(required = false) UUID tournamentId) {
+        MatchResponse match = matchService.nextUpcoming(Instant.now(), tournamentId);
+        if (match == null) {
+            return ResponseEntity.noContent().build();
+        }
+        return ResponseEntity.ok(match);
     }
 
     @PostMapping
@@ -97,6 +124,12 @@ public class MatchController {
     @Operation(summary = "Get match details")
     public MatchResponse get(@PathVariable UUID id) {
         return matchService.get(id);
+    }
+
+    @GetMapping("/{id}/shootout")
+    @Operation(summary = "Penalty shootout kicks for a match. Empty when the match has no series")
+    public PenaltyShootoutResponse shootout(@PathVariable UUID id) {
+        return penaltyShootoutService.view(id);
     }
 
     @PutMapping("/{id}")

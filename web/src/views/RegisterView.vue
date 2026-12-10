@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import GoogleSignInButton from '../components/GoogleSignInButton.vue'
+import PasswordPeek from '../components/PasswordPeek.vue'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
 import { useAuthStore } from '../stores/auth'
 import api from '../api/client'
@@ -91,8 +92,10 @@ async function onPhoto(event: Event) {
   photoUrl.value = ''
   uploadingPhoto.value = true
   try {
+    const { data: ticket } = await api.post('/auth/photo-ticket')
     const form = new FormData()
     form.append('file', file)
+    form.append('token', ticket.token)
     const { data } = await api.post('/auth/photo', form)
     photoUrl.value = data.url
     clearField('photo')
@@ -145,36 +148,29 @@ async function onGoogle(idToken: string) {
     <div class="panel stack card">
       <div class="page-title">
         <h1>Регистрация</h1>
-        <p>ФИО и почта обязательны. Можно выбрать несколько ролей. Игрок, капитан и судья прикладывают фото. Роли подтверждает админ.</p>
       </div>
       <GoogleSignInButton @success="onGoogle" @error="error = $event" />
-      <p v-if="googleClientId" class="muted">Войти через Google. Новый аккаунт будет болельщиком. Игрок, капитан и судья регистрируются формой ниже — для них нужно фото.</p>
+      <p v-if="googleClientId" class="muted">Через Google — только болельщик</p>
       <form class="stack" novalidate @submit.prevent="submit">
-        <label class="field" :class="{ invalid: fieldErrors.firstName }">Имя
-          <input v-model="firstName" maxlength="100" autocomplete="given-name" @input="clearField('firstName')" />
+        <label class="field" :class="{ invalid: fieldErrors.firstName }">Имя *
+          <input v-model="firstName" maxlength="100" autocomplete="given-name" required @input="clearField('firstName')" />
           <span v-if="fieldErrors.firstName" class="field-error">{{ fieldErrors.firstName }}</span>
         </label>
-        <label class="field" :class="{ invalid: fieldErrors.lastName }">Фамилия
-          <input v-model="lastName" maxlength="100" autocomplete="family-name" @input="clearField('lastName')" />
+        <label class="field" :class="{ invalid: fieldErrors.lastName }">Фамилия *
+          <input v-model="lastName" maxlength="100" autocomplete="family-name" required @input="clearField('lastName')" />
           <span v-if="fieldErrors.lastName" class="field-error">{{ fieldErrors.lastName }}</span>
         </label>
-        <label class="field" :class="{ invalid: fieldErrors.email }">Email
-          <input v-model="email" type="email" maxlength="320" autocomplete="username" placeholder="you@league.local" @input="clearField('email')" />
+        <label class="field" :class="{ invalid: fieldErrors.email }">Email *
+          <input v-model="email" type="email" maxlength="320" autocomplete="username" required placeholder="name@niuitmo.ru" @input="clearField('email')" />
           <span v-if="fieldErrors.email" class="field-error">{{ fieldErrors.email }}</span>
         </label>
-        <label class="field" :class="{ invalid: fieldErrors.password }">Пароль
-          <span class="pass-row">
-            <input
-              v-model="password"
-              :type="showPassword ? 'text' : 'password'"
-              maxlength="100"
-              autocomplete="new-password"
-              @input="clearField('password')"
-            />
-            <button class="btn ghost peek" type="button" @click="showPassword = !showPassword">
-              {{ showPassword ? 'Скрыть' : 'Показать' }}
-            </button>
-          </span>
+        <label class="field" :class="{ invalid: fieldErrors.password }">Пароль *
+          <PasswordPeek
+            v-model="password"
+            v-model:visible="showPassword"
+            autocomplete="new-password"
+            @input="clearField('password')"
+          />
           <span v-if="fieldErrors.password" class="field-error">{{ fieldErrors.password }}</span>
           <span v-else class="field-hint">{{ hint }}</span>
         </label>
@@ -184,19 +180,19 @@ async function onGoogle(idToken: string) {
         <div class="role-pick" role="group" aria-label="Роли">
           <button type="button" class="role-card" :class="{ active: hasRole('FAN') }" :aria-pressed="hasRole('FAN')" @click="toggleRole('FAN')">
             <strong>Болельщик</strong>
-            <span>Смотрит матчи и таблицу. Вкладки «Моя команда» нет.</span>
+            <span>Без заявки и фото</span>
           </button>
           <button type="button" class="role-card" :class="{ active: hasRole('PLAYER') }" :aria-pressed="hasRole('PLAYER')" @click="toggleRole('PLAYER')">
             <strong>Игрок</strong>
-            <span>После подтверждения админом капитан может взять в состав.</span>
+            <span>Нужно фото, подтверждает админ</span>
           </button>
           <button type="button" class="role-card" :class="{ active: hasRole('CAPTAIN') }" :aria-pressed="hasRole('CAPTAIN')" @click="toggleRole('CAPTAIN')">
             <strong>Капитан</strong>
-            <span>Назначает только админ. Здесь — заявка на роль.</span>
+            <span>Нужно фото, подтверждает админ</span>
           </button>
           <button type="button" class="role-card" :class="{ active: hasRole('REFEREE') }" :aria-pressed="hasRole('REFEREE')" @click="toggleRole('REFEREE')">
             <strong>Судья</strong>
-            <span>Live-протокол после подтверждения и назначения на матч.</span>
+            <span>Ведёт протокол матча</span>
           </button>
         </div>
 
@@ -206,12 +202,14 @@ async function onGoogle(idToken: string) {
               v-if="photoUrl"
               :src="photoUrl"
               :name="`${lastName} ${firstName}`.trim()"
+              :first-name="firstName"
+              :last-name="lastName"
               :size="56"
               tile
             />
             <span class="grow">
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" :disabled="submitLocked" @change="onPhoto" />
-              <span v-if="fieldErrors.photo" class="field-error">{{ fieldErrors.photo }}</span>
+              <span v-if="fieldErrors.photo" class="field-error form-error">{{ fieldErrors.photo }}</span>
               <span v-else class="field-hint">{{ photoUrl ? 'Фото загружено' : uploadingPhoto ? 'Загружаем…' : 'JPEG, PNG, WebP или GIF, до 8 МБ' }}</span>
             </span>
           </span>
@@ -231,8 +229,6 @@ async function onGoogle(idToken: string) {
 <style scoped>
 .auth-wrap { display: grid; place-items: center; min-height: calc(100vh - 170px); }
 .card { width: min(520px, 100%); border-radius: 28px 18px 24px 16px; }
-.pass-row { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; }
-.peek { min-width: 92px; }
 .role-pick { display: grid; gap: 0.7rem; }
 .role-card {
   text-align: left;

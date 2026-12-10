@@ -36,11 +36,15 @@ import com.studentleague.users.entity.User;
 import com.studentleague.users.repository.UserRepository;
 import com.studentleague.users.service.RoleService;
 import org.springframework.data.domain.Page;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -107,10 +111,10 @@ public class MatchService {
     @Transactional
     public MatchResponse create(CreateMatchRequest request) {
         if (request.homeTeamId().equals(request.awayTeamId())) {
-            throw ApiException.badRequest("Home and away teams must differ");
+            throw ApiException.badRequest("Хозяева и гости должны быть разными командами");
         }
         Tournament tournament = tournamentRepository.findById(request.tournamentId())
-                .orElseThrow(() -> ApiException.notFound("Tournament not found"));
+                .orElseThrow(() -> ApiException.notFound("Турнир не найден"));
 
         requireApproved(request.tournamentId(), request.homeTeamId());
         requireApproved(request.tournamentId(), request.awayTeamId());
@@ -180,32 +184,105 @@ public class MatchService {
 
     @Transactional(readOnly = true)
     public Page<MatchResponse> list(UUID tournamentId, MatchStatus status, Pageable pageable) {
+        return list(tournamentId, status, null, null, null, pageable);
+    }
+
+    /**
+     * Same list as before. {@code from} and {@code to} additionally bound {@code scheduledAt}
+     * (inclusive). Sort is unchanged: an unknown sort property still fails the same way.
+     * {@code teamId} keeps a match when that team is home or away. Omitting it leaves the
+     * previous filters and the public list unchanged.
+     */
+    @Transactional(readOnly = true)
+    public Page<MatchResponse> list(
+            UUID tournamentId,
+            MatchStatus status,
+            Instant from,
+            Instant to,
+            UUID teamId,
+            Pageable pageable
+    ) {
         abandonedLiveMatchService.closeIdle(Instant.now());
-        Page<Match> page;
-        if (tournamentId != null && status != null) {
-            page = matchRepository.findByTournamentIdAndStatus(tournamentId, status, pageable);
-        } else if (tournamentId != null) {
-            page = matchRepository.findByTournamentId(tournamentId, pageable);
-        } else if (status != null) {
-            page = matchRepository.findByStatus(status, pageable);
-        } else {
-            page = matchRepository.findAll(pageable);
+        if (from == null && to == null && teamId == null) {
+            Page<Match> page;
+            if (tournamentId != null && status != null) {
+                page = matchRepository.findByTournamentIdAndStatus(tournamentId, status, pageable);
+            } else if (tournamentId != null) {
+                page = matchRepository.findByTournamentId(tournamentId, pageable);
+            } else if (status != null) {
+                page = matchRepository.findByStatus(status, pageable);
+            } else {
+                page = matchRepository.findAll(pageable);
+            }
+            return matchMapper.toPage(page);
         }
-        return matchMapper.toPage(page);
+        Specification<Match> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (tournamentId != null) {
+                predicates.add(cb.equal(root.get("tournamentId"), tournamentId));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (teamId != null) {
+                predicates.add(cb.or(
+                        cb.equal(root.get("homeTeamId"), teamId),
+                        cb.equal(root.get("awayTeamId"), teamId)
+                ));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("scheduledAt"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("scheduledAt"), to));
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+        return matchMapper.toPage(matchRepository.findAll(spec, pageable));
+    }
+
+    /**
+     * The match a home banner should call nearest: in progress, otherwise the soonest kickoff from {@code now}.
+     * A scheduled match whose kickoff is already past is not upcoming.
+     */
+    @Transactional(readOnly = true)
+    public MatchResponse nextUpcoming(Instant now) {
+        return nextUpcoming(now, null);
+    }
+
+    /**
+     * Nearest match for the home banner. With a tournament id, only that tournament counts.
+     * Live or paused wins, including a match whose kickoff was never set.
+     * Otherwise the soonest scheduled kickoff that is not before {@code now}.
+     * A scheduled match with no kickoff is not nearest. A finished match is not nearest,
+     * even when its planned kickoff is still ahead.
+     */
+    @Transactional(readOnly = true)
+    public MatchResponse nextUpcoming(Instant now, UUID tournamentId) {
+        abandonedLiveMatchService.closeIdle(now);
+        List<MatchStatus> inPlay = List.of(MatchStatus.LIVE, MatchStatus.PAUSED);
+        List<Match> found = tournamentId == null
+                ? matchRepository.findNextByKickoff(inPlay, MatchStatus.SCHEDULED, now, PageRequest.of(0, 1))
+                : matchRepository.findNextByKickoffForTournament(
+                        tournamentId, inPlay, MatchStatus.SCHEDULED, now, PageRequest.of(0, 1));
+        if (found.isEmpty()) {
+            return null;
+        }
+        return toResponse(found.getFirst());
     }
 
     @Transactional
     public MatchRefereeResponse assignReferee(UUID matchId, AssignRefereeRequest request) {
         requireMatch(matchId);
         User referee = userRepository.findById(request.refereeId())
-                .orElseThrow(() -> ApiException.notFound("Referee user not found"));
+                .orElseThrow(() -> ApiException.notFound("Судья не найден"));
         if (referee.getRole() != Role.REFEREE && referee.getRole() != Role.ADMIN
                 && !roleService.hasApproved(referee.getId(), Role.REFEREE)
                 && !roleService.hasApproved(referee.getId(), Role.ADMIN)) {
-            throw ApiException.badRequest("User must have REFEREE role");
+            throw ApiException.badRequest("У пользователя должна быть роль судьи");
         }
         if (matchRefereeRepository.existsByMatchIdAndRefereeId(matchId, referee.getId())) {
-            throw ApiException.conflict("Referee already assigned to this match");
+            throw ApiException.conflict("Судья уже назначен на этот матч");
         }
         MatchReferee assignment = new MatchReferee();
         assignment.setMatchId(matchId);
@@ -261,9 +338,9 @@ public class MatchService {
             throw ApiException.badRequest("Турнир уже в плей-офф. Новые матчи появляются из сетки.");
         }
         TournamentTeam home = tournamentTeamRepository.findByTournamentIdAndTeamId(tournament.getId(), match.getHomeTeamId())
-                .orElseThrow(() -> ApiException.badRequest("Team is not registered in the tournament"));
+                .orElseThrow(() -> ApiException.badRequest("Команда не заявлена в турнир"));
         TournamentTeam away = tournamentTeamRepository.findByTournamentIdAndTeamId(tournament.getId(), match.getAwayTeamId())
-                .orElseThrow(() -> ApiException.badRequest("Team is not registered in the tournament"));
+                .orElseThrow(() -> ApiException.badRequest("Команда не заявлена в турнир"));
         if (tableId != null) {
             boolean ownTable = tournamentTableRepository.findById(tableId)
                     .filter(table -> tournament.getId().equals(table.getTournamentId()))
@@ -288,15 +365,15 @@ public class MatchService {
 
     private void requireApproved(UUID tournamentId, UUID teamId) {
         var entry = tournamentTeamRepository.findByTournamentIdAndTeamId(tournamentId, teamId)
-                .orElseThrow(() -> ApiException.badRequest("Team is not registered in the tournament"));
+                .orElseThrow(() -> ApiException.badRequest("Команда не заявлена в турнир"));
         if (entry.getStatus() != TournamentTeamStatus.APPROVED) {
-            throw ApiException.badRequest("Team must be approved before scheduling matches");
+            throw ApiException.badRequest("Команду нужно подтвердить, прежде чем ставить матчи");
         }
     }
 
     private Match requireMatch(UUID id) {
         return matchRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Match not found"));
+                .orElseThrow(() -> ApiException.notFound("Матч не найден"));
     }
 
     private MatchResponse toResponse(Match match) {

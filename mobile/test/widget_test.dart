@@ -100,7 +100,7 @@ void main() {
         secondaryPlayerName: 'Петров',
         secondaryPlayerJersey: 8,
       ),
-      '#9 Иванов · пас #8 Петров',
+      '#9 Иванов · передача #8 Петров',
     );
     expect(
       eventDetail(eventType: 'YELLOW_CARD', playerName: 'Иванов', playerJersey: 9),
@@ -117,6 +117,10 @@ void main() {
       '#1 А → #2 Б',
     );
     expect(eventDetail(eventType: 'GOAL', playerName: 'Иванов', playerJersey: 9), '#9 Иванов');
+    expect(assistWord(1), 'ассист');
+    expect(assistWord(3), 'ассиста');
+    expect(assistWord(12), 'ассистов');
+    expect(assistWord(21), 'ассист');
   });
 
   test('formatWhen matches the web kickoff line', () {
@@ -178,6 +182,29 @@ void main() {
         cap: 1200,
       ),
       1000,
+    );
+  });
+
+  test('referee score keeps a shootout and the finish question names it only when decided', () {
+    expect(
+      refereeBoardScore(status: 'FINISHED', homeScore: 1, awayScore: 1, penaltyHome: 5, penaltyAway: 3),
+      '1:1 (пен. 5:3)',
+    );
+    expect(refereeBoardScore(status: 'FINISHED', homeScore: 2, awayScore: 1), '2 : 1');
+    expect(
+      finishConfirmQuestion(
+        halfStillOpen: true,
+        homeScore: 1,
+        awayScore: 1,
+        penaltyHome: 5,
+        penaltyAway: 3,
+        decisive: true,
+      ),
+      'Завершить матч? 1:1, пен. 5:3',
+    );
+    expect(
+      finishConfirmQuestion(halfStillOpen: true, homeScore: 1, awayScore: 0),
+      'Завершить матч до конца тайма? Счёт зафиксируется как есть.',
     );
   });
 

@@ -14,10 +14,12 @@ import com.studentleague.tournaments.entity.Tournament;
 import com.studentleague.tournaments.format.TournamentFormatHandler;
 import com.studentleague.tournaments.format.TournamentFormatRegistry;
 import com.studentleague.tournaments.repository.AdvancingPlaceRepository;
+import com.studentleague.tournaments.repository.PlayoffQualificationRuleRepository;
 import com.studentleague.tournaments.repository.PlayoffSlotRepository;
 import com.studentleague.tournaments.repository.TournamentRepository;
 import com.studentleague.tournaments.repository.TournamentTableRepository;
 import com.studentleague.tournaments.repository.TournamentTeamRepository;
+import com.studentleague.tournaments.service.TournamentRosterGuard;
 import com.studentleague.tournaments.service.TournamentService;
 import org.junit.jupiter.api.Test;
 
@@ -63,6 +65,7 @@ class StandingsBoardCacheTest {
                 tournamentRepository,
                 tournamentTeamRepository,
                 tournamentTableRepository,
+                mock(PlayoffSlotRepository.class),
                 mock(SportRepository.class),
                 teamRepository,
                 mock(PlayerProfileRepository.class),
@@ -71,11 +74,12 @@ class StandingsBoardCacheTest {
                 mock(MatchLineupPlayerRepository.class),
                 mock(MatchRefereeRepository.class),
                 mock(MatchAvailabilityRepository.class),
-                mock(PlayoffSlotRepository.class),
                 mock(AdvancingPlaceRepository.class),
+                mock(PlayoffQualificationRuleRepository.class),
                 mock(NotificationService.class),
                 formatRegistry,
-                cache
+                cache,
+                mock(TournamentRosterGuard.class)
         );
 
         service.standings(tournamentId);

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatClock } from '../lib/format'
-import { eventMinute, kickoffClock, kickoffDayMonth } from '../lib/match'
+import { DATE_PENDING, eventMinute, kickoffClock, kickoffDayMonth, matchInstant } from '../lib/match'
 import { useMatchClock } from '../lib/useMatchClock'
 
 const props = withDefaults(defineProps<{
   at?: string | number | Date | null
-  playedAt?: string | number | Date | null
+  startedAt?: string | number | Date | null
   status?: string
   minute?: number | null
   align?: 'center' | 'start'
@@ -31,16 +31,24 @@ const isLive = computed(() => props.status === 'LIVE' || props.status === 'PAUSE
 const hasClock = computed(() =>
   props.gameTimeSeconds != null || !!props.clockRunningSince || props.period != null,
 )
-const dateLabel = computed(() => kickoffDayMonth(props.status === 'FINISHED' ? (props.playedAt || props.at) : props.at))
+const instant = computed(() => matchInstant({
+  status: props.status,
+  scheduledAt: props.at,
+  startedAt: props.startedAt,
+}))
+const dateLabel = computed(() => kickoffDayMonth(instant.value))
 const timeLabel = computed(() => {
+  if (isLive.value) {
+    const fromClock = eventMinute(kickoff.value, props.period, props.periodLengthSeconds)
+    const minute = hasClock.value ? fromClock : props.minute
+    if (minute != null && minute > 0) return `${minute}'`
+    if (hasClock.value && (elapsed.value > 0 || kickoff.value > 0)) return formatClock(kickoff.value)
+    if (props.minute != null && props.minute > 0) return `${props.minute}'`
+    return props.status === 'PAUSED' ? 'Пауза' : 'LIVE'
+  }
+  if (!instant.value) return DATE_PENDING
   if (props.status === 'FINISHED') return 'Завершён'
-  if (!isLive.value) return kickoffClock(props.at) || '—'
-  const fromClock = eventMinute(kickoff.value, props.period, props.periodLengthSeconds)
-  const minute = hasClock.value ? fromClock : props.minute
-  if (minute != null && minute > 0) return `${minute}'`
-  if (hasClock.value && (elapsed.value > 0 || kickoff.value > 0)) return formatClock(kickoff.value)
-  if (props.minute != null && props.minute > 0) return `${props.minute}'`
-  return props.status === 'PAUSED' ? 'Пауза' : 'LIVE'
+  return kickoffClock(instant.value) || DATE_PENDING
 })
 </script>
 

@@ -3,15 +3,15 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/client'
 import { apiError } from '../lib/errors'
-import { labelOfSport, tournamentDatesError } from '../lib/format'
+import { tournamentDatesError } from '../lib/format'
+import { moscowYear } from '../lib/moscowTime'
 
 const emit = defineEmits<{ created: [tournament: any] }>()
 const router = useRouter()
-const sports = ref<any[]>([])
 const name = ref('')
 const description = ref('')
 const sportId = ref('')
-const seasonYear = ref(new Date().getFullYear())
+const seasonYear = ref(moscowYear(new Date()) ?? 2026)
 const startDate = ref('')
 const endDate = ref('')
 const status = ref('REGISTRATION')
@@ -22,18 +22,32 @@ const formats = ref<any[]>([])
 const pending = ref(false)
 const error = ref('')
 
+function footballId(list: { id?: string; code?: string }[]) {
+  const football = list.find((sport) => sport.code === 'FOOTBALL')
+  return football?.id || list[0]?.id || ''
+}
+
 onMounted(async () => {
   const [{ data }, formatsRes] = await Promise.all([api.get('/sports'), api.get('/tournaments/formats')])
-  sports.value = data
   formats.value = formatsRes.data
-  if (!sportId.value && data[0]) sportId.value = data[0].id
+  sportId.value = footballId(data ?? [])
 })
 
-async function submit() {
+async function submit(event: Event) {
   error.value = ''
-  const dateError = tournamentDatesError(startDate.value, endDate.value)
+  const form = event.currentTarget as HTMLFormElement
+  const dates = [...form.querySelectorAll('input[type="date"]')] as HTMLInputElement[]
+  const start = dates[0]?.value || startDate.value
+  const end = dates[1]?.value || endDate.value
+  startDate.value = start
+  endDate.value = end
+  const dateError = tournamentDatesError(start, end)
   if (dateError) {
     error.value = dateError
+    return
+  }
+  if (!sportId.value) {
+    error.value = 'Форма не готова, обновите страницу.'
     return
   }
   pending.value = true
@@ -43,8 +57,8 @@ async function submit() {
       description: description.value || undefined,
       sportId: sportId.value,
       seasonYear: Number(seasonYear.value),
-      startDate: startDate.value || undefined,
-      endDate: endDate.value || undefined,
+      startDate: start || undefined,
+      endDate: end || undefined,
       status: status.value,
       format: format.value,
       regulations: regulations.value || undefined,
@@ -61,20 +75,15 @@ async function submit() {
 </script>
 
 <template>
-  <form class="stack" @submit.prevent="submit">
+  <form class="stack" novalidate @submit.prevent="submit">
     <label class="field">Название
-      <input v-model="name" required maxlength="200" placeholder="Осенний кубок" />
+      <input v-model="name" maxlength="200" placeholder="Осенний кубок" />
     </label>
     <label class="field">Описание
       <textarea v-model="description" rows="3" placeholder="Коротко, без пафоса" />
     </label>
-    <label class="field">Вид спорта
-      <select v-model="sportId" required>
-        <option v-for="s in sports" :key="s.id" :value="s.id">{{ labelOfSport(s.code, s.name) }}</option>
-      </select>
-    </label>
     <label class="field">Сезон
-      <input v-model.number="seasonYear" type="number" min="2000" max="2100" required />
+      <input v-model.number="seasonYear" type="number" min="2000" max="2100" />
     </label>
     <label class="field">Старт
       <input v-model="startDate" type="date" />

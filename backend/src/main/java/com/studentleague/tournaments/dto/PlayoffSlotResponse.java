@@ -1,5 +1,7 @@
 package com.studentleague.tournaments.dto;
 
+import com.studentleague.matches.domain.ForfeitSide;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -23,6 +25,13 @@ public record PlayoffSlotResponse(
         String venue,
         String matchStatus,
         Integer homeScore,
-        Integer awayScore
+        Integer awayScore,
+        Integer penaltyHome,
+        Integer penaltyAway,
+        Integer minute,
+        Instant startedAt,
+        String kind,
+        boolean bye,
+        ForfeitSide forfeit
 ) {
 }

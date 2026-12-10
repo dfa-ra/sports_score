@@ -51,7 +51,8 @@ Auth: `Authorization: Bearer <access_token>`
 | Метод | Путь | Auth | Описание |
 |---|---|---|---|
 | POST | `/auth/register` | Публичный | Создать аккаунт. `FAN` сразу активен, `PLAYER` / `CAPTAIN` / `REFEREE` — заявка |
-| POST | `/auth/photo` | Публичный | Фото для регистрации: multipart, поле `file`. Ответ `{ "url" }` |
+| POST | `/auth/photo-ticket` | Публичный | Одноразовый код загрузки фото до создания аккаунта. Ответ `{ "token" }`, живёт 10 минут |
+| POST | `/auth/photo` | Код или Bearer | Фото регистрации: multipart, поле `file`. Без входа и без кода — `401`. Код передаётся полем `token` или заголовком `X-Registration-Upload` и сгорает после одной загрузки. Ответ `{ "url" }` |
 | POST | `/auth/login` | Публичный | Access + refresh токены |
 | POST | `/auth/google` | Публичный | Вход по Google ID token, те же access/refresh |
 | POST | `/auth/forgot-password` | Публичный | Письмо со ссылкой сброса. Ответ одинаковый, есть аккаунт или нет |
@@ -67,7 +68,7 @@ Auth: `Authorization: Bearer <access_token>`
 
 Обязательны `email`, `password` (от 8 до 100 символов), `firstName` и `lastName` — в том числе для болельщика. Роль передаётся в `role`, `accountType` или массиве `roles`. Значения: `FAN`, `PLAYER`, `CAPTAIN`, `REFEREE`. Нужна хотя бы одна. `ADMIN` так не выдаётся.
 
-`photoUrl` обязателен, если среди ролей есть `PLAYER`, `CAPTAIN` или `REFEREE`. Это `url` из `POST /auth/photo` (JPEG, PNG, WebP или GIF, до 8 МБ). Для `FAN` фото не нужно.
+`photoUrl` обязателен, если среди ролей есть `PLAYER`, `CAPTAIN` или `REFEREE`. Это `url` из `POST /auth/photo` (JPEG, PNG, WebP или GIF, до 8 МБ, проверка по сигнатуре файла). Форма регистрации запрашивает фото до создания аккаунта: сначала `POST /auth/photo-ticket`, затем загрузка с одноразовым `token`. Анонимный `POST /auth/photo` без этого кода отвечает `401`. Уже вошедший пользователь может загрузить файл без кода. Для `FAN` фото не нужно.
 
 `FAN` подтверждается сразу, и активная роль в поле `role` — `FAN`. Игрок, капитан и судья без автоподтверждения остаются `PENDING`: `role` не меняется, пока заявку не подтвердят, а в `roles` видны роль и статус.
 
@@ -120,7 +121,9 @@ Auth: `Authorization: Bearer <access_token>`
 
 Запрос: `{ "refreshToken": "..." }` → новый access + refresh (старый refresh отозван).
 
-На register/login/google/forgot-password/change-password-email/reset-password/refresh действует rate limiting.
+На register/login/google/change-password-email/reset-password/refresh действует rate limiting: не больше `AUTH_RATE_LIMIT` запросов в минуту с одного адреса и отдельно с одного аккаунта (по умолчанию 10). Ответ `429`, заголовок `Retry-After`.
+
+`POST /auth/forgot-password` дополнительно не больше 5 запросов за 15 минут на пару адрес+почта. `POST /auth/photo-ticket` — не больше 10 запросов за 15 минут с адреса и, если пользователь уже вошёл, с этого аккаунта. За reverse proxy (Caddy → nginx) адрес клиента берётся из `X-Forwarded-For`: отбрасывается подставляемый nginx адрес Caddy, поддельный левый hop не используется. Если в цепочке только адреса прокси, берётся `X-Real-IP`, когда это не адрес прокси. `server.forward-headers-strategy` не включается: стандартный разбор пропускает все частные адреса и принял бы поддельный публичный адрес за клиента.
 
 ### Google
 
@@ -187,7 +190,8 @@ Backend проверяет подпись токена, срок, issuer Google 
 
 | Метод | Путь | Auth |
 |---|---|---|
-| GET/POST | `/teams` | Чтение: публичное (без расформированных; `includeDisbanded=true` — все). Создание: игрок/капитан (становится капитаном). ADMIN создавать не может |
+| GET/POST | `/teams` | Чтение: публичное (без расформированных; `includeDisbanded=true` — все). Создание: ADMIN |
+| GET | `/teams/mine` | Любая вошедшая роль. Команда пользователя или JSON `null`, если команды нет. Без входа — `401` |
 | GET/PUT | `/teams/{id}` | Изменение: капитан команды или ADMIN. Расформированную править нельзя |
 | DELETE | `/teams/{id}` | ADMIN — расформировать (состав снимается, заявки на турниры — WITHDRAWN). `?purge=true` — удалить уже расформированную команду, если у неё нет матчей |
 | GET | `/teams/{id}/members` | Публичный |
@@ -225,15 +229,30 @@ Backend проверяет подпись токена, срок, issuer Google 
 
 | Метод | Путь | Auth |
 |---|---|---|
-| GET | `/matches` | Публичный — фильтры |
-| GET | `/matches/{id}` | Публичный. В ответе: `period`, `periodCount`, `periodLengthSeconds` (по умолчанию 2×20 мин), `clockRunningSince`, `sportCode` |
+| GET | `/matches` | Публичный. Фильтры `tournamentId`, `status`. `from` и `to` ограничивают `scheduledAt` включительно. Значение `YYYY-MM-DD` — календарный день Europe/Moscow (начало дня для `from`, конец дня для `to`). Момент ISO-8601 берётся как есть. Неверный формат — `400`. Без `from` и `to` список как раньше; неизвестный `sort` по-прежнему не превращается в `400` |
+| GET | `/matches/next` | Публичный. Ближайший матч: LIVE или PAUSED, иначе самый ранний SCHEDULED со стартом не раньше текущего момента. Необязательный `tournamentId` ограничивает выбор этим турниром. Сыгранный матч не берётся, даже если запланированный старт ещё впереди. Нет такого матча — 204 |
+| GET | `/matches/{id}` | Публичный. В ответе: `period`, `periodCount`, `periodLengthSeconds` (по умолчанию 2×20 мин), `clockRunningSince`, `sportCode`, `bracketRound` (номер круга плей-офф или `null`), `penaltyHome`, `penaltyAway` |
 | POST | `/matches` | ADMIN. Опционально `periodCount` (1–8), `periodLengthMinutes` (1–90, иначе 2×20) и `venue` (зал, до 120 символов) |
 | PUT | `/matches/{id}` | ADMIN. Опционально `venue` (зал, до 120 символов); пустая строка очищает |
 | POST | `/matches/{id}/referees` | ADMIN |
-| GET | `/matches/{id}/events` | Публичный. Имена игроков, `period`, `secondaryPlayer*` = пас / кто вышел |
+| GET | `/matches/{id}/events` | Публичный. Имена игроков, `period`. `secondaryPlayer*` — передача у гола или игрок, который выходит на замену. У замены `playerId` — кто уходит |
+| GET | `/matches/{id}/shootout` | Публичный. `{ penaltyHome, penaltyAway, decisive, kicks }`. Без серии `penaltyHome` и `penaltyAway` — `null`, `kicks` — пустой список |
 | GET | `/matches/{id}/referees` | Публичный |
 | GET | `/matches/{id}/lineups` | Публичный — основа и скамейка; если капитан не записал, вся заявка как скамейка |
 | PUT | `/matches/{id}/lineups` | Капитан этой команды, назначенный судья или ADMIN |
+
+---
+
+## Главная
+
+| Метод | Путь | Auth |
+|---|---|---|
+| GET | `/home` | Публичный. Прежняя лента одного турнира: таблица, бомбардиры, герои, сюжеты, фото, ссылка на альбом |
+| GET | `/home/overview` | Публичный. Одна сборка для новой главной: `generatedAt`, `next`, `live[]`, `upcoming[]`, `recent[]`, `tournaments[]`, `scorersByTournament[]`, `summary` |
+
+`next` — самый ранний `SCHEDULED` со `scheduledAt` не раньше текущего момента (live сюда не попадает). `upcoming` — такие матчи по возрастанию старта, до 24, включая `next`. `recent` — завершённые, сначала последний матч каждого турнира, затем следующий, не больше трёх на турнир и 24 всего. В матче есть `tournamentName`, `tournamentShortName`, имена и логотипы команд, `stageLabel`, `round`.
+
+`tournaments` — `ACTIVE` (по `startDate` убыв.), затем `REGISTRATION`. У карточки `shortName`, `teamsCount`, `leader`, `stageLabel`, `currentRound`, `roundsTotal`, `progress`, `lastMatch`, `nextMatch`. Для регистрации `registrationClosesOn` — дата старта, `progress` и `leader` пустые. `currentRound` для групп — номер московского дня календаря. `scorersByTournament` — только `ACTIVE`, топ-5 с голами. `summary` тот же объект, что `GET /statistics/summary` без фильтра.
 
 ---
 
@@ -247,7 +266,9 @@ Backend проверяет подпись токена, срок, issuer Google 
 | POST | `/referee/matches/{id}/start` | Назначенный судья |
 | POST | `/referee/matches/{id}/pause` | Назначенный судья |
 | POST | `/referee/matches/{id}/resume` | Назначенный судья |
-| POST | `/referee/matches/{id}/finish` | Назначенный судья |
+| POST | `/referee/matches/{id}/finish` | Назначенный судья. Ничья в плей-офф без решённой серии — 400 «Ничья в плей-офф не закрывается без серии пенальти». Ничья серии — 400 «Серия пенальти не может закончиться вничью» |
+| POST | `/referee/matches/{id}/shootout` | Назначенный судья, матч LIVE или PAUSED. Тело: `{ "teamId", "scored" }`. Один удар: гол или мимо. Первой бьёт команда хозяев, затем гости. Ответ: `{ penaltyHome, penaltyAway, decisive, kicks: [{ id, teamId, order, round, scored }] }` |
+| DELETE | `/referee/matches/{id}/shootout/last` | Назначенный судья — убрать последний удар, пока матч идёт |
 | POST | `/referee/matches/{id}/next-period` | Назначенный судья — следующий тайм, часы с нуля |
 | POST | `/referee/matches/{id}/events` | Назначенный судья. Для гола/карточки/замены нужен `playerId`; голевая — `secondaryPlayerId` |
 | POST | `/referee/matches/{id}/events/{eventId}/void` | Назначенный судья |
@@ -259,16 +280,34 @@ Backend проверяет подпись токена, срок, issuer Google 
 | Метод | Путь | Auth |
 |---|---|---|
 | GET | `/statistics/players` | Публичный — фильтры. События матчей читаются одним запросом, не по матчу |
+| GET | `/statistics/summary` | Публичный. `{ matchesPlayed, goals, goalsPerMatch, teams, players, updatedAt }`. Считаются завершённые матчи (не отменённые), допущенные команды и активные игроки. Необязательный `tournamentId`. `goalsPerMatch` — один знак после запятой |
 | GET | `/statistics/board` | Публичный — `{ scorers, assists, goalkeepers }` за один проход. `tournamentId`, `limit` (до 100) |
 | GET | `/statistics/teams` | Публичный — фильтры |
 
-Считается из не-voided записей `MatchEvent`.
+Считается из не-voided записей `MatchEvent`. Удары серии пенальти в статистику не входят.
+
+---
+
+## Серия пенальти
+
+Только матч плей-офф (`bracketRound` не `null`) при равном счёте основного времени. Групповой матч по-прежнему заканчивается вничью без серии.
+
+| Метод | Путь | Auth |
+|---|---|---|
+| GET | `/matches/{id}/shootout` | Публичный |
+| POST | `/referee/matches/{id}/shootout` | Назначенный судья |
+| DELETE | `/referee/matches/{id}/shootout/last` | Назначенный судья |
+| PUT | `/admin/matches/{id}/shootout` | ADMIN. Тело: `{ "kicks": [{ "teamId", "scored" }] }`. Заменяет серию завершённого матча и заново ставит победителя в следующую пару |
+
+`penaltyHome` и `penaltyAway` в `GET /matches/{id}` и в слоте `GET /tournaments/{id}/playoff` — число забитых ударов серии. Поля `null`, если серии нет или счёт основного времени уже не равный. `homeScore` и `awayScore` от серии не меняются.
+
+Если следующая пара LIVE, PAUSED, FINISHED или в ней уже есть события, правка победителя отвечает 409: «Следующий матч плей-офф уже начался, состав пары не меняется».
 
 ---
 
 ## WebSocket
 
-- Connect: `ws://host/ws` (STOMP).
+- Connect: `ws://host/websocket` (native STOMP; the home page uses this). `ws://host/ws` stays SockJS for the match page and the referee and analyst pads.
 - Subscribe: `/topic/matches/{matchId}`.
 - Auth: JWT на CONNECT.
 

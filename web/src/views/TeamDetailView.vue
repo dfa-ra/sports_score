@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { bindActiveTab } from '../lib/scrollActive'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -15,6 +16,9 @@ import TeamCardEditor from '../components/TeamCardEditor.vue'
 import TeamCrest from '../components/TeamCrest.vue'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
 import { setPageMeta } from '../lib/pageMeta'
+import NotFoundView from './NotFoundView.vue'
+import { matchInstant } from '../lib/match'
+import { formatMoscowDate } from '../lib/moscowTime'
 import { registeredName } from '../lib/playerTitle'
 
 const route = useRoute()
@@ -26,9 +30,35 @@ const team = ref<any>(null)
 const members = ref<any[]>([])
 const stats = ref<any[]>([])
 const matches = ref<any[]>([])
-const tab = ref<'results' | 'calendar' | 'squad' | 'stats'>('results')
-const played = computed(() => matches.value.filter((m) => m.status === 'FINISHED' || m.status === 'CANCELLED'))
-const upcoming = computed(() => matches.value.filter((m) => m.status === 'SCHEDULED' || m.status === 'LIVE' || m.status === 'PAUSED'))
+type TeamTab = 'results' | 'calendar' | 'squad' | 'stats'
+const teamTabs: TeamTab[] = ['results', 'calendar', 'squad', 'stats']
+const tabBar = ref<HTMLElement | null>(null)
+bindActiveTab(tabBar)
+const tab = computed<TeamTab>(() => {
+  const raw = String(route.query.tab || '')
+  return teamTabs.includes(raw as TeamTab) ? raw as TeamTab : 'results'
+})
+function setTab(next: TeamTab) {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (key === 'tab') continue
+    if (typeof value === 'string' && value) query[key] = value
+  }
+  if (next !== 'results') query.tab = next
+  if (String(route.query.tab || '') === (query.tab || '')) return
+  void router.replace({ query })
+}
+function rowName(id?: string | null) {
+  return names.fullName(id)
+}
+const played = computed(() => matches.value
+  .filter((m) => m.status === 'FINISHED' || m.status === 'CANCELLED')
+  .slice()
+  .sort((a, b) => String(matchInstant(b) || '').localeCompare(String(matchInstant(a) || ''))))
+const upcoming = computed(() => matches.value
+  .filter((m) => m.status === 'SCHEDULED' || m.status === 'LIVE' || m.status === 'PAUSED')
+  .slice()
+  .sort((a, b) => String(matchInstant(a) || '').localeCompare(String(matchInstant(b) || ''))))
 const me = ref<any>(null)
 const memberIds = computed(() => members.value.map((item) => item.playerId))
 const playerId = ref('')
@@ -44,12 +74,26 @@ function tapStar() {
   starTap.value += 1
 }
 
+const foundedOnLabel = computed(() => formatMoscowDate(team.value?.foundedOn))
 const isCaptain = computed(() => me.value && team.value && me.value.id === team.value.captainId)
 const canManage = computed(() => !team.value?.disbanded && (auth.canManageLeague || isCaptain.value))
 
 onMounted(load)
 watch(() => route.params.id, () => {
   load()
+})
+watch(() => route.fullPath, () => {
+  const name = team.value?.name
+  if (!name || missing.value) return
+  const id = String(route.params.id || '')
+  void nextTick(() => {
+    if (team.value?.name !== name || String(route.params.id || '') !== id) return
+    setPageMeta({
+      title: name,
+      description: `Лига ИТМО: ${name}`,
+      path: `/teams/${id}`,
+    })
+  })
 })
 
 async function load() {
@@ -61,20 +105,21 @@ async function load() {
     const [t, m, games, squadStats] = await Promise.all([
       api.get(`/teams/${id}`),
       api.get(`/teams/${id}/members`),
-      api.get('/matches', { params: { size: 100, sort: 'scheduledAt,desc' } }),
+      api.get('/matches', { params: { teamId: id, size: 100, sort: 'scheduledAt,desc' } }),
       api.get(`/teams/${id}/player-stats`),
     ])
     team.value = t.data
-    setPageMeta({
-      title: t.data?.name || 'Команда',
-      description: `${t.data?.name || 'Команда'} — состав и матчи Лиги ИТМО.`,
+    const title = t.data?.name || 'Команда'
+    const publish = () => setPageMeta({
+      title,
+      description: `Лига ИТМО: ${title}`,
       path: `/teams/${id}`,
     })
+    publish()
+    void nextTick(publish)
     members.value = m.data
     stats.value = squadStats.data ?? []
-    matches.value = (games.data.content ?? []).filter((row: any) =>
-      row.homeTeamId === t.data.id || row.awayTeamId === t.data.id
-    )
+    matches.value = games.data.content ?? []
     if (auth.isAuthenticated) {
       try {
         const { data } = await api.get('/players/me')
@@ -183,7 +228,7 @@ async function deleteTeam() {
       <div>
         <h1>{{ team.name }}</h1>
         <p v-if="team.disbanded">Команда расформирована. История матчей остаётся.</p>
-        <p v-else-if="team.shortName || team.foundedOn">{{ team.shortName }}{{ team.shortName && team.foundedOn ? ' · ' : '' }}{{ team.foundedOn ? 'осн. ' + team.foundedOn : '' }}</p>
+        <p v-else-if="team.shortName || team.foundedOn">{{ team.shortName }}{{ team.shortName && foundedOnLabel ? ' · ' : '' }}{{ foundedOnLabel ? 'осн. ' + foundedOnLabel : '' }}</p>
       </div>
       <button
         class="star"
@@ -193,11 +238,11 @@ async function deleteTeam() {
       ><span class="star-glyph" :key="starTap" :class="{ 'star-tap': starTap }">★</span></button>
     </div>
 
-    <div class="fs-tabs">
-      <button type="button" :class="{ on: tab === 'results' }" @click="tab = 'results'">Результаты</button>
-      <button type="button" :class="{ on: tab === 'calendar' }" @click="tab = 'calendar'">Календарь</button>
-      <button type="button" :class="{ on: tab === 'squad' }" @click="tab = 'squad'">Состав</button>
-      <button type="button" :class="{ on: tab === 'stats' }" @click="tab = 'stats'">Статистика</button>
+    <div ref="tabBar" class="fs-tabs">
+      <button type="button" :class="{ on: tab === 'results' }" @click="setTab('results')">Результаты</button>
+      <button type="button" :class="{ on: tab === 'calendar' }" @click="setTab('calendar')">Календарь</button>
+      <button type="button" :class="{ on: tab === 'squad' }" @click="setTab('squad')">Состав</button>
+      <button type="button" :class="{ on: tab === 'stats' }" @click="setTab('stats')">Статистика</button>
     </div>
 
     <div v-if="canManage && isCaptain" class="panel stack">
@@ -211,8 +256,8 @@ async function deleteTeam() {
         v-for="m in played"
         :key="m.id"
         :match="m"
-        :home-name="names.fullName(m.homeTeamId)"
-        :away-name="names.fullName(m.awayTeamId)"
+        :home-name="rowName(m.homeTeamId)"
+        :away-name="rowName(m.awayTeamId)"
         :highlight-team-id="team.id"
       />
     </div>
@@ -223,8 +268,8 @@ async function deleteTeam() {
         v-for="m in upcoming"
         :key="m.id"
         :match="m"
-        :home-name="names.fullName(m.homeTeamId)"
-        :away-name="names.fullName(m.awayTeamId)"
+        :home-name="rowName(m.homeTeamId)"
+        :away-name="rowName(m.awayTeamId)"
         :highlight-team-id="team.id"
       />
     </div>
@@ -253,7 +298,12 @@ async function deleteTeam() {
       </div>
       <form v-if="canManage && isCaptain" class="stack" @submit.prevent="addMember">
         <label class="field">Добавить игрока
-          <PlayerPicker v-model="playerId" :exclude-ids="memberIds" />
+          <PlayerPicker
+            v-model="playerId"
+            :exclude-ids="memberIds"
+            hint="Добавить можно только уже зарегистрированного игрока"
+            empty-text="Игрок не найден, он должен сначала зарегистрироваться"
+          />
         </label>
         <button class="btn" type="submit" :disabled="pending || !playerId">Добавить в состав</button>
       </form>
@@ -270,7 +320,7 @@ async function deleteTeam() {
             <tr>
               <th class="who-h" scope="col">Фамилия Имя</th>
               <th scope="col">Голы</th>
-              <th scope="col">Пасы</th>
+              <th scope="col"><span class="assists-short">А</span><span class="assists-wide">Ассисты</span></th>
               <th scope="col">Игры</th>
               <th scope="col">ЖК</th>
             </tr>
@@ -279,7 +329,7 @@ async function deleteTeam() {
             <tr v-for="row in stats" :key="row.playerId">
               <td>
                 <div class="who">
-                  <PlayerAvatar :src="row.photoUrl" :name="registeredName(row)" :size="40" />
+                  <PlayerAvatar :src="row.photoUrl" :name="registeredName(row)" :first-name="row.firstName" :last-name="row.lastName" :size="40" />
                   <RouterLink :to="`/players/${row.playerId}`">{{ registeredName(row) }}</RouterLink>
                   <span v-if="row.playerId === team.captainId" class="captain-badge">Капитан</span>
                 </div>
@@ -300,7 +350,12 @@ async function deleteTeam() {
       <TeamCardEditor v-if="!team.disbanded" :team="team" @saved="load" />
       <form v-if="!team.disbanded" class="stack" @submit.prevent="addMember">
         <label class="field">Добавить игрока
-          <PlayerPicker v-model="playerId" :exclude-ids="memberIds" />
+          <PlayerPicker
+            v-model="playerId"
+            :exclude-ids="memberIds"
+            hint="Добавить можно только уже зарегистрированного игрока"
+            empty-text="Игрок не найден, он должен сначала зарегистрироваться"
+          />
         </label>
         <button class="btn" type="submit" :disabled="pending || !playerId">Добавить в состав</button>
       </form>
@@ -328,10 +383,11 @@ async function deleteTeam() {
       <p v-if="ok" class="form-ok">{{ ok }}</p>
     </AdminOnly>
   </section>
-  <section v-else-if="missing" class="stack">
-    <h1>Команда не найдена</h1>
+  <NotFoundView v-else-if="missing" heading="Команда не найдена" />
+  <section v-else-if="error" class="stack">
+    <strong>{{ error }}</strong>
+    <button class="btn secondary" type="button" @click="load">Повторить</button>
   </section>
-  <p v-else-if="error" class="form-error">{{ error }}</p>
 </template>
 
 <style scoped>
@@ -388,6 +444,11 @@ h2 { font-size: 1.2rem; }
   white-space: nowrap;
 }
 .stat-table th.who-h { text-align: left; }
+.assists-wide { display: none; }
+@media (min-width: 400px) {
+  .assists-short { display: none; }
+  .assists-wide { display: inline; }
+}
 .stat-table td {
   padding: 0.65rem 0.35rem;
   border-top: 1px solid var(--line);
@@ -444,6 +505,108 @@ h2 { font-size: 1.2rem; }
 .make-captain:hover,
 .make-captain:focus-visible { color: var(--navy); }
 .make-captain:disabled { cursor: wait; opacity: 0.45; }
+@media (max-width: 399px) {
+  .stats-card { padding-left: 0.7rem; padding-right: 0.7rem; }
+  .stats-card .table-wrap { overflow-x: clip; }
+  .stats-card .stat-table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .stats-card .stat-table th:not(.who-h),
+  .stats-card .stat-table td.num {
+    padding-left: 0.08rem;
+    padding-right: 0.08rem;
+  }
+  .stats-card .stat-table th:nth-child(2),
+  .stats-card .stat-table td:nth-child(2),
+  .stats-card .stat-table th:nth-child(4),
+  .stats-card .stat-table td:nth-child(4) { width: 2.35rem; }
+  .stats-card .stat-table th:nth-child(3),
+  .stats-card .stat-table td:nth-child(3) { width: 1.95rem; }
+  .stats-card .stat-table th:nth-child(5),
+  .stats-card .stat-table td:nth-child(5) { width: 1.55rem; }
+  .stats-card .stat-table td:first-child { padding-left: 0.1rem; padding-right: 0.15rem; }
+  .stats-card .stat-table th.who-h { white-space: normal; }
+  .stats-card .stat-table .who {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: 0.4rem;
+    row-gap: 0.15rem;
+    align-items: center;
+  }
+  .stats-card .stat-table .who a {
+    grid-column: 2;
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+  .stats-card .stat-table .captain-badge {
+    grid-column: 2;
+    justify-self: start;
+    width: fit-content;
+  }
+}
+@media (max-width: 720px) {
+  .stack {
+    gap: 12px;
+    margin-top: 0;
+    min-width: 0;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stack > * { min-width: 0; }
+  .fs-tabs {
+    width: 100%;
+    max-width: 100%;
+    scroll-padding-inline: 16px;
+  }
+  .fs-tabs.can-scroll-left {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+    mask-image: linear-gradient(to right, transparent, #000 24px);
+  }
+  .fs-tabs.can-scroll-right {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+  .fs-tabs.can-scroll-left.can-scroll-right {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 32px), transparent);
+  }
+  .team-head {
+    gap: 12px;
+    min-height: 0;
+    margin-bottom: 8px;
+    padding-top: 16px;
+    align-items: center;
+  }
+  .team-head :deep(.team-crest) { width: 48px !important; height: 48px !important; font-size: 16px !important; }
+  .team-head h1 { font-size: 22px; line-height: 26px; font-weight: 800; text-transform: uppercase; }
+  .team-head p { margin: 0; font-size: 13px; line-height: 16px; font-weight: 500; color: #5b6b82; }
+  .star {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 22px;
+    line-height: 1;
+    color: #9aa7b8;
+    display: grid;
+    place-items: center;
+  }
+  .star.on { color: #4cb4e5; }
+  .star::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .fs-tabs button { padding: 0 9px; font-size: 12px; }
+  .sheet { border-radius: 12px; }
+}
+@media (min-width: 361px) and (max-width: 720px) {
+  .fs-tabs button { padding-inline: 7px; }
+}
 @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
   .make-captain {
     max-width: 0;

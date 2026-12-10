@@ -28,6 +28,7 @@ import com.studentleague.teams.repository.TeamRepository;
 import com.studentleague.tournaments.domain.TournamentTeamStatus;
 import com.studentleague.tournaments.entity.TournamentTeam;
 import com.studentleague.tournaments.repository.TournamentTeamRepository;
+import com.studentleague.tournaments.service.TournamentRosterGuard;
 import com.studentleague.users.domain.Role;
 import com.studentleague.users.domain.RoleStatus;
 import com.studentleague.users.entity.User;
@@ -60,6 +61,7 @@ public class TeamService {
     private final UserRepository userRepository;
     private final RoleService roleService;
     private final NotificationService notificationService;
+    private final TournamentRosterGuard tournamentRosterGuard;
 
     public TeamService(
             TeamRepository teamRepository,
@@ -71,7 +73,8 @@ public class TeamService {
             PlayerProfileRepository playerProfileRepository,
             UserRepository userRepository,
             RoleService roleService,
-            NotificationService notificationService
+            NotificationService notificationService,
+            TournamentRosterGuard tournamentRosterGuard
     ) {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
@@ -83,6 +86,7 @@ public class TeamService {
         this.userRepository = userRepository;
         this.roleService = roleService;
         this.notificationService = notificationService;
+        this.tournamentRosterGuard = tournamentRosterGuard;
     }
 
     @Transactional
@@ -91,8 +95,10 @@ public class TeamService {
             throw ApiException.forbidden("Команду создаёт только админ");
         }
 
+        String name = request.name().trim();
+        assertNameAvailable(name, null);
         Team team = new Team();
-        team.setName(request.name().trim());
+        team.setName(name);
         team.setShortName(request.shortName());
         team.setLogoUrl(request.logoUrl());
         team.setFoundedOn(request.foundedOn());
@@ -117,27 +123,25 @@ public class TeamService {
         return toTeamResponse(requireTeam(teamId));
     }
 
+    /**
+     * Any signed-in role. No team (and no player profile) is an empty result, not 403/404.
+     * The web reads a single team object ({@code data.id}); null is the empty shape.
+     */
     @Transactional(readOnly = true)
     public TeamResponse myTeam(UserPrincipal principal) {
         if (principal == null) {
             throw ApiException.unauthorized("Нужно войти");
         }
-        if (!principal.hasAnyRole(Role.PLAYER, Role.CAPTAIN, Role.ADMIN, Role.REFEREE)) {
-            throw ApiException.forbidden("У болельщика нет вкладки «Моя команда»");
-        }
         PlayerProfile profile = playerProfileRepository.findByUserId(principal.getId()).orElse(null);
         if (profile == null) {
-            if (principal.hasRole(Role.ADMIN) || principal.hasRole(Role.REFEREE)) {
-                throw ApiException.notFound("Вы ещё не в команде");
-            }
-            throw ApiException.notFound("Сначала заполните профиль игрока");
+            return null;
         }
         return teamMemberRepository.findByPlayerIdAndStatus(profile.getId(), TeamMemberStatus.ACTIVE).stream()
                 .map(member -> teamRepository.findById(member.getTeamId()).orElse(null))
                 .filter(team -> team != null && !team.isDisbanded())
                 .findFirst()
                 .map(this::toTeamResponse)
-                .orElseThrow(() -> ApiException.notFound("Вы ещё не в команде"));
+                .orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -161,8 +165,13 @@ public class TeamService {
         Team team = requireActiveTeam(teamId);
         assertCanManageTeam(principal, team);
 
-        if (request.name() != null && !request.name().isBlank()) {
-            team.setName(request.name().trim());
+        if (request.name() != null) {
+            if (request.name().isBlank()) {
+                throw ApiException.badRequest("Название не может быть пустым");
+            }
+            String name = request.name().trim();
+            assertNameAvailable(name, team.getId());
+            team.setName(name);
         }
         if (request.shortName() != null) {
             team.setShortName(request.shortName());
@@ -246,7 +255,7 @@ public class TeamService {
         assertCanManageTeam(principal, team);
 
         PlayerProfile player = playerProfileRepository.findById(request.playerId())
-                .orElseThrow(() -> ApiException.notFound("Player not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок не найден"));
         if (!roleService.hasApproved(player.getUserId(), Role.PLAYER)
                 && !roleService.hasApproved(player.getUserId(), Role.CAPTAIN)) {
             throw ApiException.badRequest("Игрока можно добавить только после подтверждения роли ИГРОК");
@@ -254,8 +263,9 @@ public class TeamService {
 
         TeamMember existing = teamMemberRepository.findByTeamIdAndPlayerId(teamId, player.getId()).orElse(null);
         if (existing != null && existing.getStatus() == TeamMemberStatus.ACTIVE) {
-            throw ApiException.conflict("Player is already an active member of this team");
+            throw ApiException.conflict("Игрок уже в составе этой команды");
         }
+        tournamentRosterGuard.rejectSecondClubInSharedTournament(player.getId(), teamId);
 
         TeamMember member = existing == null ? new TeamMember() : existing;
         member.setTeamId(teamId);
@@ -280,11 +290,11 @@ public class TeamService {
         assertCanManageTeam(principal, team);
 
         if (playerId.equals(team.getCaptainId())) {
-            throw ApiException.badRequest("Cannot remove the team captain; assign a new captain first");
+            throw ApiException.badRequest("Сначала назначьте другого капитана");
         }
 
         TeamMember member = teamMemberRepository.findByTeamIdAndPlayerId(teamId, playerId)
-                .orElseThrow(() -> ApiException.notFound("Team member not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок в составе не найден"));
         member.setStatus(TeamMemberStatus.REMOVED);
         teamMemberRepository.save(member);
     }
@@ -340,6 +350,7 @@ public class TeamService {
 
     private void bindCaptain(Team team, UUID playerId) {
         PlayerProfile captain = requireCaptainCandidate(playerId);
+        tournamentRosterGuard.rejectSecondClubInSharedTournament(captain.getId(), team.getId());
         if (!teamMemberRepository.existsByTeamIdAndPlayerIdAndStatus(team.getId(), captain.getId(), TeamMemberStatus.ACTIVE)) {
             ensureActiveMembership(team.getId(), captain.getId());
         }
@@ -347,7 +358,7 @@ public class TeamService {
         team.setCaptainId(captain.getId());
         teamRepository.saveAndFlush(team);
         User user = userRepository.findById(captain.getUserId())
-                .orElseThrow(() -> ApiException.notFound("User not found"));
+                .orElseThrow(() -> ApiException.notFound("Пользователь не найден"));
         roleService.grantApproved(user, Role.CAPTAIN, user.getPhotoUrl());
         if (previousCaptainId != null && !previousCaptainId.equals(captain.getId())) {
             releaseCaptainRoleIfUnused(previousCaptainId);
@@ -393,7 +404,20 @@ public class TeamService {
 
     private PlayerProfile requireCaptainCandidate(UUID playerId) {
         return playerProfileRepository.findById(playerId)
-                .orElseThrow(() -> ApiException.notFound("Player not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок не найден"));
+    }
+
+    /**
+     * Case-insensitive, ignoring leading and trailing spaces.
+     * No unique index: dev already has duplicate names, and a partial index that
+     * skips those rows would still allow a new team with the same name.
+     */
+    private void assertNameAvailable(String name, UUID exceptTeamId) {
+        for (UUID id : teamRepository.findIdsByNormalizedName(name)) {
+            if (exceptTeamId == null || !exceptTeamId.equals(id)) {
+                throw ApiException.conflict("Команда с таким названием уже есть");
+            }
+        }
     }
 
     private void assertCanManageTeam(UserPrincipal principal, Team team) {
@@ -401,16 +425,17 @@ public class TeamService {
             return;
         }
         if (!principal.hasRole(Role.CAPTAIN)) {
-            throw ApiException.forbidden("Only the team captain can manage this team");
+            throw ApiException.forbidden("Этой командой управляет только её капитан");
         }
         PlayerProfile profile = playerProfileRepository.findByUserId(principal.getId())
-                .orElseThrow(() -> ApiException.forbidden("Only the team captain can manage this team"));
+                .orElseThrow(() -> ApiException.forbidden("Этой командой управляет только её капитан"));
         if (!profile.getId().equals(team.getCaptainId())) {
-            throw ApiException.forbidden("Only the team captain can manage this team");
+            throw ApiException.forbidden("Этой командой управляет только её капитан");
         }
     }
 
     private void ensureActiveMembership(UUID teamId, UUID playerId) {
+        tournamentRosterGuard.rejectSecondClubInSharedTournament(playerId, teamId);
         TeamMember membership = teamMemberRepository.findByTeamIdAndPlayerId(teamId, playerId).orElseGet(TeamMember::new);
         membership.setTeamId(teamId);
         membership.setPlayerId(playerId);

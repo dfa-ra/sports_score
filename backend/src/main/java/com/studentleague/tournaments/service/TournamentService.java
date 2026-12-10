@@ -2,6 +2,7 @@ package com.studentleague.tournaments.service;
 
 import com.studentleague.cache.StandingsBoardCache;
 import com.studentleague.common.exception.ApiException;
+import com.studentleague.matches.domain.ForfeitRules;
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.entity.Match;
 import com.studentleague.matches.repository.MatchAvailabilityRepository;
@@ -12,10 +13,12 @@ import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.notifications.NotificationEventType;
 import com.studentleague.notifications.NotificationService;
 import com.studentleague.players.repository.PlayerProfileRepository;
+import com.studentleague.security.CurrentUser;
 import com.studentleague.security.UserPrincipal;
 import com.studentleague.sports.repository.SportRepository;
 import com.studentleague.teams.entity.Team;
 import com.studentleague.teams.repository.TeamRepository;
+import com.studentleague.tournaments.TournamentCopy;
 import com.studentleague.tournaments.domain.CompetitionStage;
 import com.studentleague.tournaments.domain.TournamentFormat;
 import com.studentleague.tournaments.domain.TournamentStatus;
@@ -26,6 +29,7 @@ import com.studentleague.tournaments.dto.ReplaceTournamentTablesRequest;
 import com.studentleague.tournaments.dto.StandingRow;
 import com.studentleague.tournaments.dto.StandingTableResponse;
 import com.studentleague.tournaments.dto.TournamentFormatResponse;
+import com.studentleague.tournaments.dto.TournamentOverviewResponse;
 import com.studentleague.tournaments.dto.TournamentResponse;
 import com.studentleague.tournaments.dto.TournamentStandingsResponse;
 import com.studentleague.tournaments.dto.TournamentTableResponse;
@@ -38,6 +42,7 @@ import com.studentleague.tournaments.entity.TournamentTeam;
 import com.studentleague.tournaments.format.StandingsContext;
 import com.studentleague.tournaments.format.TournamentFormatRegistry;
 import com.studentleague.tournaments.repository.AdvancingPlaceRepository;
+import com.studentleague.tournaments.repository.PlayoffQualificationRuleRepository;
 import com.studentleague.tournaments.repository.PlayoffSlotRepository;
 import com.studentleague.tournaments.repository.TournamentRepository;
 import com.studentleague.tournaments.repository.TournamentTableRepository;
@@ -55,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -66,6 +72,7 @@ public class TournamentService {
     private final TournamentRepository tournamentRepository;
     private final TournamentTeamRepository tournamentTeamRepository;
     private final TournamentTableRepository tournamentTableRepository;
+    private final PlayoffSlotRepository playoffSlotRepository;
     private final SportRepository sportRepository;
     private final TeamRepository teamRepository;
     private final PlayerProfileRepository playerProfileRepository;
@@ -74,16 +81,18 @@ public class TournamentService {
     private final MatchLineupPlayerRepository matchLineupPlayerRepository;
     private final MatchRefereeRepository matchRefereeRepository;
     private final MatchAvailabilityRepository matchAvailabilityRepository;
-    private final PlayoffSlotRepository playoffSlotRepository;
     private final AdvancingPlaceRepository advancingPlaceRepository;
+    private final PlayoffQualificationRuleRepository playoffQualificationRuleRepository;
     private final NotificationService notificationService;
     private final TournamentFormatRegistry formatRegistry;
     private final StandingsBoardCache standingsBoardCache;
+    private final TournamentRosterGuard tournamentRosterGuard;
 
     public TournamentService(
             TournamentRepository tournamentRepository,
             TournamentTeamRepository tournamentTeamRepository,
             TournamentTableRepository tournamentTableRepository,
+            PlayoffSlotRepository playoffSlotRepository,
             SportRepository sportRepository,
             TeamRepository teamRepository,
             PlayerProfileRepository playerProfileRepository,
@@ -92,15 +101,17 @@ public class TournamentService {
             MatchLineupPlayerRepository matchLineupPlayerRepository,
             MatchRefereeRepository matchRefereeRepository,
             MatchAvailabilityRepository matchAvailabilityRepository,
-            PlayoffSlotRepository playoffSlotRepository,
             AdvancingPlaceRepository advancingPlaceRepository,
+            PlayoffQualificationRuleRepository playoffQualificationRuleRepository,
             NotificationService notificationService,
             TournamentFormatRegistry formatRegistry,
-            StandingsBoardCache standingsBoardCache
+            StandingsBoardCache standingsBoardCache,
+            TournamentRosterGuard tournamentRosterGuard
     ) {
         this.tournamentRepository = tournamentRepository;
         this.tournamentTeamRepository = tournamentTeamRepository;
         this.tournamentTableRepository = tournamentTableRepository;
+        this.playoffSlotRepository = playoffSlotRepository;
         this.sportRepository = sportRepository;
         this.teamRepository = teamRepository;
         this.playerProfileRepository = playerProfileRepository;
@@ -109,21 +120,22 @@ public class TournamentService {
         this.matchLineupPlayerRepository = matchLineupPlayerRepository;
         this.matchRefereeRepository = matchRefereeRepository;
         this.matchAvailabilityRepository = matchAvailabilityRepository;
-        this.playoffSlotRepository = playoffSlotRepository;
         this.advancingPlaceRepository = advancingPlaceRepository;
+        this.playoffQualificationRuleRepository = playoffQualificationRuleRepository;
         this.notificationService = notificationService;
         this.formatRegistry = formatRegistry;
         this.standingsBoardCache = standingsBoardCache;
+        this.tournamentRosterGuard = tournamentRosterGuard;
     }
 
     @Transactional
     public TournamentResponse create(CreateTournamentRequest request) {
         sportRepository.findById(request.sportId())
-                .orElseThrow(() -> ApiException.notFound("Sport not found"));
+                .orElseThrow(() -> ApiException.notFound("Вид спорта не найден"));
         requireChronologicalDates(request.startDate(), request.endDate());
         Tournament tournament = new Tournament();
         tournament.setName(request.name().trim());
-        tournament.setDescription(request.description());
+        tournament.setDescription(TournamentCopy.storedDescription(request.description()));
         tournament.setRegulations(request.regulations());
         tournament.setSportId(request.sportId());
         tournament.setSeasonYear(request.seasonYear());
@@ -145,7 +157,7 @@ public class TournamentService {
             tournament.setName(request.name().trim());
         }
         if (request.description() != null) {
-            tournament.setDescription(request.description());
+            tournament.setDescription(TournamentCopy.storedDescription(request.description()));
         }
         if (request.regulations() != null) {
             tournament.setRegulations(request.regulations());
@@ -176,8 +188,9 @@ public class TournamentService {
      * Played means LIVE, PAUSED or FINISHED, a non-zero score, or any match event.
      * Scheduled and cancelled 0-0 fixtures, including an unplayed playoff pair, go with the tournament.
      * Played matches are not removed: the request fails with 409 and nothing is deleted.
-     * tournament_teams, playoff_slots and tournament_advancing_places have no ON DELETE,
-     * so those rows are removed explicitly. tournament_tables already cascades.
+     * tournament_teams, playoff_slots, tournament_advancing_places and
+     * playoff_qualification_rules have no ON DELETE, so those rows are removed explicitly.
+     * tournament_tables already cascades.
      */
     @Transactional
     public void delete(UUID id) {
@@ -196,6 +209,8 @@ public class TournamentService {
         tournamentTeamRepository.flush();
         advancingPlaceRepository.deleteByTournamentId(id);
         advancingPlaceRepository.flush();
+        playoffQualificationRuleRepository.deleteByTournamentId(id);
+        playoffQualificationRuleRepository.flush();
         tournamentRepository.delete(tournament);
         standingsBoardCache.invalidateTournament(id);
     }
@@ -203,6 +218,51 @@ public class TournamentService {
     @Transactional(readOnly = true)
     public TournamentResponse get(UUID id) {
         return toResponse(requireTournament(id));
+    }
+
+    @Transactional(readOnly = true)
+    public TournamentOverviewResponse overview(UUID id) {
+        Tournament tournament = requireTournament(id);
+        int teamsCount = (int) tournamentTeamRepository.countByTournamentIdAndStatusNot(id, TournamentTeamStatus.WITHDRAWN);
+        int matchesCount = (int) matchRepository.countByTournamentId(id);
+        boolean hasSlots = playoffSlotRepository.countByTournamentId(id) > 0;
+        List<UUID> matchIds = playoffSlotRepository.findMatchIdsByTournamentId(id);
+        boolean playoffLive = false;
+        if (!matchIds.isEmpty()) {
+            for (Match match : matchRepository.findAllById(matchIds)) {
+                if (match.getStatus() == MatchStatus.LIVE || match.getStatus() == MatchStatus.PAUSED) {
+                    playoffLive = true;
+                    break;
+                }
+            }
+        }
+        boolean hasPlayoff = hasSlots
+                || tournament.getCompetitionStage() == CompetitionStage.PLAYOFF
+                || formatIncludesPlayoff(tournament.getFormat());
+        return new TournamentOverviewResponse(
+                tournament.getId(),
+                tournament.getName(),
+                tournament.getStatus().name(),
+                tournament.getFormat(),
+                tournament.getSeasonYear(),
+                tournament.getStartDate(),
+                tournament.getEndDate(),
+                teamsCount,
+                matchesCount,
+                tournament.getCompetitionStage().name(),
+                hasPlayoff,
+                playoffLive
+        );
+    }
+
+    private static boolean formatIncludesPlayoff(String format) {
+        if (format == null) {
+            return false;
+        }
+        return switch (format) {
+            case "CUP", "GROUPS_PLAYOFF", "DOUBLE_ELIMINATION", "KNOCKOUT" -> true;
+            default -> false;
+        };
     }
 
     @Transactional(readOnly = true)
@@ -223,31 +283,35 @@ public class TournamentService {
     @Transactional
     public TournamentTeamResponse registerTeam(UserPrincipal principal, UUID tournamentId, RegisterTeamRequest request) {
         Tournament tournament = requireTournament(tournamentId);
-        if (tournament.getStatus() != TournamentStatus.REGISTRATION && tournament.getStatus() != TournamentStatus.DRAFT) {
-            throw ApiException.badRequest("Tournament is not open for registration");
-        }
         Team team = teamRepository.findById(request.teamId())
-                .orElseThrow(() -> ApiException.notFound("Team not found"));
+                .orElseThrow(() -> ApiException.notFound("Команда не найдена"));
+        if (!principal.hasRole(Role.ADMIN)) {
+            var profile = playerProfileRepository.findByUserId(principal.getId())
+                    .orElseThrow(() -> ApiException.forbidden("Команду заявляет только её капитан"));
+            if (!profile.getId().equals(team.getCaptainId())) {
+                throw ApiException.forbidden("Команду заявляет только её капитан");
+            }
+        }
+        if (tournament.getStatus() != TournamentStatus.REGISTRATION && tournament.getStatus() != TournamentStatus.DRAFT) {
+            throw ApiException.badRequest("Запись на турнир закрыта");
+        }
         if (team.isDisbanded()) {
             throw ApiException.badRequest("Нельзя заявить расформированную команду");
         }
 
-        if (!principal.hasRole(Role.ADMIN)) {
-            var profile = playerProfileRepository.findByUserId(principal.getId())
-                    .orElseThrow(() -> ApiException.forbidden("Only the team captain can register the team"));
-            if (!profile.getId().equals(team.getCaptainId())) {
-                throw ApiException.forbidden("Only the team captain can register the team");
-            }
+        Optional<TournamentTeam> existing = tournamentTeamRepository.findByTournamentIdAndTeamId(tournamentId, team.getId());
+        if (existing.isPresent() && TournamentRosterGuard.isEntered(existing.get().getStatus())) {
+            throw ApiException.conflict("Команда уже заявлена на этот турнир");
         }
+        tournamentRosterGuard.rejectSquadAlreadyInTournament(tournamentId, team.getId());
 
-        if (tournamentTeamRepository.existsByTournamentIdAndTeamId(tournamentId, team.getId())) {
-            throw ApiException.conflict("Team already registered for this tournament");
+        TournamentTeam entry = existing.orElseGet(TournamentTeam::new);
+        if (entry.getId() == null) {
+            entry.setTournamentId(tournamentId);
+            entry.setTeamId(team.getId());
         }
-
-        TournamentTeam entry = new TournamentTeam();
-        entry.setTournamentId(tournamentId);
-        entry.setTeamId(team.getId());
         entry.setStatus(TournamentTeamStatus.PENDING);
+        entry.setApprovedAt(null);
         tournamentTeamRepository.save(entry);
         notificationService.publishToUser(
                 principal.getId(),
@@ -265,7 +329,12 @@ public class TournamentService {
     @Transactional
     public TournamentTeamResponse approveTeam(UUID tournamentId, UUID teamId) {
         TournamentTeam entry = tournamentTeamRepository.findByTournamentIdAndTeamId(tournamentId, teamId)
-                .orElseThrow(() -> ApiException.notFound("Tournament registration not found"));
+                .orElseThrow(() -> ApiException.notFound("Заявка команды на турнир не найдена"));
+        if (entry.getStatus() != TournamentTeamStatus.PENDING) {
+            throw ApiException.conflict("Заявку можно одобрить только в статусе «На рассмотрении»");
+        }
+        tournamentRosterGuard.rejectSquadAlreadyInTournament(tournamentId, teamId);
+        assignSoleTable(tournamentId, entry);
         entry.setStatus(TournamentTeamStatus.APPROVED);
         entry.setApprovedAt(Instant.now());
         tournamentTeamRepository.save(entry);
@@ -275,10 +344,26 @@ public class TournamentService {
     }
 
     @Transactional
+    public TournamentTeamResponse restoreTeam(UUID tournamentId, UUID teamId) {
+        requireTournament(tournamentId);
+        TournamentTeam entry = tournamentTeamRepository.findByTournamentIdAndTeamId(tournamentId, teamId)
+                .orElseThrow(() -> ApiException.notFound("Заявка команды на турнир не найдена"));
+        if (entry.getStatus() != TournamentTeamStatus.WITHDRAWN) {
+            throw ApiException.conflict("Вернуть можно только снятую заявку");
+        }
+        tournamentRosterGuard.rejectSquadAlreadyInTournament(tournamentId, teamId);
+        entry.setStatus(TournamentTeamStatus.PENDING);
+        entry.setApprovedAt(null);
+        tournamentTeamRepository.save(entry);
+        String name = teamRepository.findById(teamId).map(Team::getName).orElse(null);
+        return toTeamResponse(entry, name);
+    }
+
+    @Transactional
     public void excludeTeam(UUID tournamentId, UUID teamId) {
         requireTournament(tournamentId);
         TournamentTeam entry = tournamentTeamRepository.findByTournamentIdAndTeamId(tournamentId, teamId)
-                .orElseThrow(() -> ApiException.notFound("Tournament registration not found"));
+                .orElseThrow(() -> ApiException.notFound("Заявка команды на турнир не найдена"));
         List<Match> fixtures = matchRepository.findByTournamentIdAndTeamId(tournamentId, teamId);
         for (Match match : fixtures) {
             if (match.getBracketRound() != null) {
@@ -292,19 +377,54 @@ public class TournamentService {
             matchRefereeRepository.deleteByMatchId(match.getId());
             matchRepository.delete(match);
         }
-        tournamentTeamRepository.delete(entry);
+        entry.setStatus(TournamentTeamStatus.WITHDRAWN);
+        entry.setApprovedAt(null);
+        entry.setTableId(null);
+        tournamentTeamRepository.save(entry);
         standingsBoardCache.invalidateTournament(tournamentId);
     }
 
     @Transactional(readOnly = true)
     public List<TournamentTeamResponse> listTeams(UUID tournamentId) {
         requireTournament(tournamentId);
+        boolean includeWithdrawn = CurrentUser.isAdmin();
         return tournamentTeamRepository.findByTournamentId(tournamentId).stream()
+                .filter(entry -> includeWithdrawn || entry.getStatus() != TournamentTeamStatus.WITHDRAWN)
                 .map(entry -> {
                     String name = teamRepository.findById(entry.getTeamId()).map(Team::getName).orElse(null);
                     return toTeamResponse(entry, name);
                 })
                 .toList();
+    }
+
+    /**
+     * Only an approved entry may sit in a group. Checked before any tableId write.
+     */
+    private static String tableAssignmentRefusal(TournamentTeamStatus status) {
+        if (status == TournamentTeamStatus.WITHDRAWN) {
+            return "Команда снята с турнира";
+        }
+        if (status == TournamentTeamStatus.REJECTED) {
+            return "Заявка отклонена";
+        }
+        if (status == TournamentTeamStatus.PENDING) {
+            return "Заявка ещё на рассмотрении";
+        }
+        return "В таблицу попадают только одобренные команды";
+    }
+
+    /**
+     * A tournament with a single group puts every newly approved club into it.
+     * Several groups stay a manual assignment, same as a club approved for the first time.
+     */
+    private void assignSoleTable(UUID tournamentId, TournamentTeam entry) {
+        if (entry.getTableId() != null) {
+            return;
+        }
+        List<TournamentTable> tables = tournamentTableRepository.findByTournamentIdOrderBySortOrderAscIdAsc(tournamentId);
+        if (tables.size() == 1) {
+            entry.setTableId(tables.getFirst().getId());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -359,8 +479,12 @@ public class TournamentService {
                 if (!seen.add(teamId)) {
                     throw ApiException.badRequest("Команда не может быть сразу в двух таблицах");
                 }
-                if (!byTeamId.containsKey(teamId)) {
+                TournamentTeam entry = byTeamId.get(teamId);
+                if (entry == null) {
                     throw ApiException.badRequest("Команда не заявлена в этот турнир");
+                }
+                if (entry.getStatus() != TournamentTeamStatus.APPROVED) {
+                    throw ApiException.conflict(tableAssignmentRefusal(entry.getStatus()));
                 }
             }
         }
@@ -431,7 +555,8 @@ public class TournamentService {
         if (tables.isEmpty()) {
             List<StandingRow> rows = formatRegistry.handler(tournament.getFormat())
                     .standings(new StandingsContext(tournament, entries, finished, teams));
-            return new TournamentStandingsResponse(List.of(new StandingTableResponse(null, null, 0, rows)));
+            return new TournamentStandingsResponse(List.of(new StandingTableResponse(
+                    null, null, 0, rows, mutualForfeit(finished))));
         }
 
         List<StandingTableResponse> result = new ArrayList<>();
@@ -450,7 +575,8 @@ public class TournamentService {
                     .toList();
             List<StandingRow> rows = formatRegistry.handler(tournament.getFormat())
                     .standings(new StandingsContext(tournament, groupEntries, intra, teams));
-            result.add(new StandingTableResponse(table.getId(), table.getName(), table.getSortOrder(), rows));
+            result.add(new StandingTableResponse(
+                    table.getId(), table.getName(), table.getSortOrder(), rows, mutualForfeit(intra)));
         }
         return new TournamentStandingsResponse(result);
     }
@@ -486,6 +612,15 @@ public class TournamentService {
         return match.getHomeScore() != 0 || match.getAwayScore() != 0;
     }
 
+    private static boolean mutualForfeit(List<Match> matches) {
+        for (Match match : matches) {
+            if (ForfeitRules.mutual(match)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void requireChronologicalDates(LocalDate startDate, LocalDate endDate) {
         if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
             throw ApiException.badRequest("Дата финиша не может быть раньше даты старта.");
@@ -494,12 +629,12 @@ public class TournamentService {
 
     private Tournament requireTournament(UUID id) {
         return tournamentRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Tournament not found"));
+                .orElseThrow(() -> ApiException.notFound("Турнир не найден"));
     }
 
     private TournamentResponse toResponse(Tournament t) {
         return new TournamentResponse(
-                t.getId(), t.getName(), t.getDescription(), t.getRegulations(), t.getSportId(), t.getSeasonYear(),
+                t.getId(), t.getName(), TournamentCopy.storedDescription(t.getDescription()), t.getRegulations(), t.getSportId(), t.getSeasonYear(),
                 t.getStartDate(), t.getEndDate(), t.getStatus(), t.getFormat(), t.getMaxSquadSize(),
                 t.getCreatedAt(), t.getUpdatedAt(), t.getCompetitionStage()
         );

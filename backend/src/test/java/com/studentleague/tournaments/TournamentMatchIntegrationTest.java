@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -49,7 +50,7 @@ class TournamentMatchIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
 
         String captainPlayerId = playerId(captainToken);
-        String teamA = createTeam(adminToken, "Alpha FC", captainPlayerId);
+        String teamA = createTeam(adminToken, "Alpha FC " + System.nanoTime(), captainPlayerId);
         captainToken = reLogin(captainEmail, "Str0ngPass!");
         String teamBCaptainEmail = "tb-" + System.nanoTime() + "@example.com";
         String teamBToken = registerAndLogin(teamBCaptainEmail, "Str0ngPass!");
@@ -60,7 +61,7 @@ class TournamentMatchIntegrationTest extends AbstractIntegrationTest {
                                 {"firstName":"Bee","lastName":"Captain"}
                                 """))
                 .andExpect(status().isOk());
-        String teamB = createTeam(adminToken, "Beta FC", playerId(teamBToken));
+        String teamB = createTeam(adminToken, "Beta FC " + System.nanoTime(), playerId(teamBToken));
 
         MvcResult sports = mockMvc.perform(get("/api/v1/sports").header("Authorization", auth(adminToken)))
                 .andExpect(status().isOk())
@@ -156,10 +157,11 @@ class TournamentMatchIntegrationTest extends AbstractIntegrationTest {
                         .header("Authorization", auth(adminToken)))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/tournaments/" + tournamentId + "/teams"))
+        mockMvc.perform(get("/api/v1/tournaments/" + tournamentId + "/teams")
+                        .header("Authorization", auth(adminToken)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.teamId=='" + teamB + "')]").isEmpty())
-                .andExpect(jsonPath("$[?(@.teamId=='" + teamA + "')]").isNotEmpty());
+                .andExpect(jsonPath("$[?(@.teamId=='" + teamB + "')].status", contains("WITHDRAWN")))
+                .andExpect(jsonPath("$[?(@.teamId=='" + teamA + "')].status", contains("APPROVED")));
         mockMvc.perform(get("/api/v1/matches/" + matchId))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/tournaments/" + tournamentId + "/standings"))

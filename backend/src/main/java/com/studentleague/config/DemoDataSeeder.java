@@ -48,6 +48,7 @@ import java.util.List;
 /**
  * Fills an empty league so the public site has a table, calendar and scorers.
  * Runs once: skipped when any team already exists, or when {@code app.demo-data.enabled=false}.
+ * Default is off — prod and a forgotten env stay empty. Dev stand sets {@code APP_DEMO_DATA=true}.
  */
 @Component
 @Order(200)
@@ -137,6 +138,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
         Tournament tournament = new Tournament();
         tournament.setName("Студенческий кубок 2026");
+        // Description stays empty. Do not store a demo blurb on the cup.
         tournament.setSportId(football.getId());
         tournament.setSeasonYear(2026);
         tournament.setStartDate(LocalDate.of(2026, 8, 1));

@@ -1,6 +1,8 @@
 package com.studentleague.statistics.service;
 
 import com.studentleague.cache.StandingsBoardCache;
+import com.studentleague.matches.domain.ForfeitRules;
+import com.studentleague.matches.domain.ForfeitSide;
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.entity.Match;
 import com.studentleague.matches.entity.MatchEvent;
@@ -11,6 +13,7 @@ import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.matches.scoring.OwnGoals;
 import com.studentleague.players.entity.PlayerProfile;
 import com.studentleague.players.repository.PlayerProfileRepository;
+import com.studentleague.statistics.dto.LeagueSummaryResponse;
 import com.studentleague.statistics.dto.PlayerStatisticsResponse;
 import com.studentleague.statistics.dto.StatisticsBoardResponse;
 import com.studentleague.statistics.dto.TeamStatisticsResponse;
@@ -19,13 +22,18 @@ import com.studentleague.teams.entity.Team;
 import com.studentleague.teams.entity.TeamMember;
 import com.studentleague.teams.repository.TeamMemberRepository;
 import com.studentleague.teams.repository.TeamRepository;
+import com.studentleague.tournaments.domain.TournamentTeamStatus;
 import com.studentleague.tournaments.entity.Tournament;
 import com.studentleague.tournaments.repository.TournamentRepository;
+import com.studentleague.tournaments.repository.TournamentTeamRepository;
 import com.studentleague.users.entity.User;
 import com.studentleague.users.repository.UserRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,6 +54,7 @@ public class StatisticsService {
     private final TeamRepository teamRepository;
     private final MatchLineupPlayerRepository lineupPlayerRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final TournamentTeamRepository tournamentTeamRepository;
     private final UserRepository userRepository;
     private final StandingsBoardCache standingsBoardCache;
 
@@ -57,6 +66,7 @@ public class StatisticsService {
             TeamRepository teamRepository,
             MatchLineupPlayerRepository lineupPlayerRepository,
             TeamMemberRepository teamMemberRepository,
+            TournamentTeamRepository tournamentTeamRepository,
             UserRepository userRepository,
             StandingsBoardCache standingsBoardCache
     ) {
@@ -67,6 +77,7 @@ public class StatisticsService {
         this.teamRepository = teamRepository;
         this.lineupPlayerRepository = lineupPlayerRepository;
         this.teamMemberRepository = teamMemberRepository;
+        this.tournamentTeamRepository = tournamentTeamRepository;
         this.userRepository = userRepository;
         this.standingsBoardCache = standingsBoardCache;
     }
@@ -83,6 +94,9 @@ public class StatisticsService {
         Map<UUID, PlayerAccumulator> stats = new HashMap<>();
 
         for (Match match : matches) {
+            if (ForfeitRules.active(match)) {
+                continue;
+            }
             List<MatchEvent> events = eventsByMatch.getOrDefault(match.getId(), List.of());
             Set<UUID> appeared = new HashSet<>();
             for (MatchEvent event : events) {
@@ -190,6 +204,49 @@ public class StatisticsService {
     }
 
     @Transactional(readOnly = true)
+    public LeagueSummaryResponse summary(UUID tournamentId) {
+        return standingsBoardCache.get(summaryKey(tournamentId), () -> loadSummary(tournamentId));
+    }
+
+    /**
+     * «Сыграно» is every finished match, including an active forfeit.
+     * «Голы» and the «Г/матч» divisor are finished matches with forfeit none.
+     * Cancelling a forfeit puts that match's restored score back into the goal total
+     * and the divisor. «Сыграно» does not change, because the match was already finished.
+     */
+    private LeagueSummaryResponse loadSummary(UUID tournamentId) {
+        long played;
+        long scoredMatches;
+        long goals;
+        long teams;
+        long players;
+        if (tournamentId == null) {
+            played = matchRepository.countByStatus(MatchStatus.FINISHED);
+            scoredMatches = matchRepository.countByStatusAndForfeit(MatchStatus.FINISHED, ForfeitSide.NONE);
+            goals = matchRepository.sumScoresByStatusAndForfeit(MatchStatus.FINISHED, ForfeitSide.NONE);
+            teams = tournamentTeamRepository.countDistinctTeamsByStatus(TournamentTeamStatus.APPROVED);
+            players = teamMemberRepository.countDistinctActivePlayers();
+        } else {
+            played = matchRepository.countByTournamentIdAndStatus(tournamentId, MatchStatus.FINISHED);
+            scoredMatches = matchRepository.countByTournamentIdAndStatusAndForfeit(
+                    tournamentId, MatchStatus.FINISHED, ForfeitSide.NONE);
+            goals = matchRepository.sumScoresByTournamentStatusAndForfeit(
+                    tournamentId, MatchStatus.FINISHED, ForfeitSide.NONE);
+            teams = tournamentTeamRepository.countDistinctTeamsByTournamentAndStatus(
+                    tournamentId, TournamentTeamStatus.APPROVED);
+            players = teamMemberRepository.countDistinctActivePlayersInTournament(tournamentId);
+        }
+        BigDecimal perMatch = scoredMatches == 0
+                ? BigDecimal.ZERO.setScale(1, RoundingMode.HALF_UP)
+                : BigDecimal.valueOf(goals).divide(BigDecimal.valueOf(scoredMatches), 1, RoundingMode.HALF_UP);
+        return new LeagueSummaryResponse(played, goals, perMatch, teams, players, Instant.now());
+    }
+
+    private static String summaryKey(UUID tournamentId) {
+        return "summary:" + (tournamentId == null ? "all" : tournamentId);
+    }
+
+    @Transactional(readOnly = true)
     public List<PlayerStatisticsResponse> goalkeepers(UUID tournamentId, int limit) {
         return rankKeepers(
                 keeperCounts(tournamentId),
@@ -276,7 +333,7 @@ public class StatisticsService {
     private KeeperCounts keeperCounts(UUID tournamentId) {
         KeeperCounts counts = new KeeperCounts();
         List<Match> matches = resolveMatches(tournamentId, null, null).stream()
-                .filter(match -> match.getStatus() == MatchStatus.FINISHED)
+                .filter(match -> match.getStatus() == MatchStatus.FINISHED && !ForfeitRules.active(match))
                 .toList();
         if (matches.isEmpty()) {
             return counts;
@@ -436,7 +493,10 @@ public class StatisticsService {
             home.goalsAgainst += match.getAwayScore();
             away.goalsFor += match.getAwayScore();
             away.goalsAgainst += match.getHomeScore();
-            if (match.getHomeScore() > match.getAwayScore()) {
+            if (ForfeitRules.mutual(match)) {
+                home.losses++;
+                away.losses++;
+            } else if (match.getHomeScore() > match.getAwayScore()) {
                 home.wins++;
                 home.points += 3;
                 away.losses++;

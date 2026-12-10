@@ -31,7 +31,7 @@ class _Sheet {
     if (kind == _Kind.goal) {
       if (step == _Step.team) return 'Кто забил?';
       if (step == _Step.player) return 'Кто забил гол?';
-      return 'Кто отдал передачу?';
+      return 'Отдал передачу';
     }
     if (kind == _Kind.yellow) {
       return step == _Step.team ? 'Кому жёлтая?' : 'Кому показать жёлтую?';
@@ -41,7 +41,7 @@ class _Sheet {
 
   String hint({required bool held, required String scorer}) {
     if (kind == _Kind.goal && step == _Step.assist) {
-      return 'Гол: $scorer. Если паса не было — пропустите.';
+      return 'Гол: $scorer. Если передачи не было — пропустите.';
     }
     if (step == _Step.team) return held ? 'Часы стоят. Сначала команда.' : 'Сначала команда.';
     return held ? 'Часы стоят. Выберите игрока из заявки.' : 'Выберите игрока из заявки.';
@@ -171,12 +171,30 @@ class _RefereePadPageState extends State<RefereePadPage> {
       now: now,
     );
     final halfStillOpen = cap - elapsed > 0 || (current.period ?? 1) < current.periodCount;
+    var penaltyHome = current.penaltyHome;
+    var penaltyAway = current.penaltyAway;
+    var decisive = false;
+    try {
+      final raw = await context.read<AuthController>().api.get('/matches/${widget.matchId}/shootout');
+      if (raw is Map) {
+        decisive = raw['decisive'] == true;
+        penaltyHome = (raw['penaltyHome'] as num?)?.toInt() ?? penaltyHome;
+        penaltyAway = (raw['penaltyAway'] as num?)?.toInt() ?? penaltyAway;
+      }
+    } catch (_) {}
+    if (!mounted) return false;
+    final question = finishConfirmQuestion(
+      halfStillOpen: halfStillOpen,
+      homeScore: current.homeScore,
+      awayScore: current.awayScore,
+      penaltyHome: penaltyHome,
+      penaltyAway: penaltyAway,
+      decisive: decisive,
+    );
     final answer = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        content: Text(halfStillOpen
-            ? 'Завершить матч до конца тайма? Счёт зафиксируется как есть.'
-            : 'Завершить матч?'),
+        content: Text(question),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
           TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Финиш')),
@@ -417,7 +435,16 @@ class _RefereePadPageState extends State<RefereePadPage> {
                         ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text('${current.homeScore} : ${current.awayScore}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.navy)),
+                          child: Text(
+                            refereeBoardScore(
+                              status: current.status,
+                              homeScore: current.homeScore,
+                              awayScore: current.awayScore,
+                              penaltyHome: current.penaltyHome,
+                              penaltyAway: current.penaltyAway,
+                            ),
+                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.navy),
+                          ),
                         ),
                         Expanded(
                           child: Row(
@@ -431,6 +458,15 @@ class _RefereePadPageState extends State<RefereePadPage> {
                         ),
                       ],
                     ),
+                    if (current.isForfeit)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Техническое поражение',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                      ),
                   ],
                 ),
               ),
