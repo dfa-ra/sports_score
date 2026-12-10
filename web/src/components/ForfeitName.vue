@@ -7,6 +7,7 @@ const props = defineProps<{
   side: 'home' | 'away'
   name: string
   align?: 'start' | 'end'
+  textClass?: string
 }>()
 
 const caption = computed(() => forfeitReasonCaption(props.match, props.side))
@@ -14,7 +15,7 @@ const caption = computed(() => forfeitReasonCaption(props.match, props.side))
 
 <template>
   <span class="name-stack" :class="align || 'start'">
-    <span class="name-text">{{ name }}</span>
+    <span class="name-text" :class="textClass">{{ name }}</span>
     <small v-if="caption" class="tp-reason">{{ caption }}</small>
   </span>
 </template>

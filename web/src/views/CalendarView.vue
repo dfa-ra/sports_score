@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../api/client'
 import CalendarMatchLine from '../components/CalendarMatchLine.vue'
+import MatchBoardRow from '../components/MatchBoardRow.vue'
 import ScrollFade from '../components/ScrollFade.vue'
 import { distinctLabels } from '../lib/shortLabel'
 import {
@@ -403,9 +404,8 @@ onUnmounted(() => {
 
     <div class="layout">
       <div class="main-col">
-        <div v-if="loading" class="card skeleton" role="status" aria-label="Загрузка матчей">
-          <p>Загрузка матчей…</p>
-          <span></span><span></span><span></span>
+        <div v-if="loading" class="card skeleton match-skel" role="status" aria-label="Загрузка матчей">
+          <MatchBoardRow v-for="n in 3" :key="n" skeleton />
         </div>
         <div v-else-if="error && !groups.length" class="card state">
           <strong>Матчи не загрузились</strong>
@@ -625,6 +625,14 @@ onUnmounted(() => {
   font-size: 0.75rem;
 }
 .state, .skeleton { padding: 1.4rem 1rem; display: grid; justify-items: center; gap: 0.7rem; text-align: center; }
+.skeleton.match-skel {
+  display: block;
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  text-align: left;
+}
 .skeleton span {
   display: block;
   width: 100%;
@@ -771,6 +779,13 @@ onUnmounted(() => {
     justify-content: space-between;
     gap: 8px;
     text-align: left;
+  }
+  .skeleton.match-skel {
+    display: block;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
   }
   .card.state strong { font-size: 13.5px; font-weight: 700; line-height: 18px; }
   .card.state .btn { height: 44px; min-height: 44px; min-width: 100px; border-radius: 12px; }
