@@ -4,6 +4,7 @@ import test from 'node:test'
 import { bracketIsEmpty } from '../src/lib/playoffGrid.ts'
 
 const home = readFileSync(new URL('../src/views/HomeView.vue', import.meta.url), 'utf8')
+const row = readFileSync(new URL('../src/components/MatchBoardRow.vue', import.meta.url), 'utf8')
 const crest = readFileSync(new URL('../src/components/home/HomeCrest.vue', import.meta.url), 'utf8')
 const bracket = readFileSync(new URL('../src/components/PlayoffBracket.vue', import.meta.url), 'utf8')
 
@@ -19,9 +20,32 @@ test('home blocks keep their own loading, empty and error copy', () => {
   assert.match(home, /Статистика не загрузилась/)
   assert.match(home, /Матчей пока нет/)
   assert.match(home, /Нет ближайших игр/)
+  assert.match(home, /Ближайших игр нет/)
   assert.match(home, /Результатов пока нет/)
   assert.match(home, /Голов пока нет/)
+  assert.match(home, /<h2>Бомбардиры<\/h2>/)
+  assert.match(home, /<h2>Матчи<\/h2>/)
+  assert.match(home, /class="section-title"/)
+  assert.doesNotMatch(home, /Бомбардиры по турнирам/)
+  assert.doesNotMatch(home, /Все турниры · ближайшие/)
+  assert.doesNotMatch(home, /class="card-head"/)
   assert.match(home, /showStats = computed\(\(\) => !failed\.value/)
+})
+
+test('home spacing keeps the centered score grid and insets the narrow row', () => {
+  assert.match(row, /padding: 12px var\(--card-pad\) 14px/)
+  assert.doesNotMatch(row, /padding: 12px 0 14px/)
+  assert.match(row, /grid-template-columns: minmax\(26px, 1fr\) auto minmax\(26px, 1fr\)/)
+  assert.match(row, /grid-template-columns: 1fr auto 1fr/)
+  assert.match(home, /--card-pad: 16px/)
+  assert.match(home, /--card-pad: 20px/)
+  assert.match(home, /--card-pad: 24px/)
+  assert.match(home, /--block-gap: 16px/)
+  assert.match(home, /--block-gap: 24px/)
+  assert.match(home, /--block-gap: 32px/)
+  assert.match(home, /feedWide\(upcoming\.value, recent\.value\)/)
+  assert.match(home, /class="feed-list feed-single"/)
+  assert.match(home, /class="feed-note"/)
 })
 
 test('hero crests are 56 on desktop and 28 in the compact mobile band', () => {

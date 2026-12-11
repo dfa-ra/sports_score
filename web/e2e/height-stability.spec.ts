@@ -284,7 +284,7 @@ test('home skeletons match the loaded blocks', async ({ page }) => {
     }
     expect(loading.cards).toHaveLength(4)
     if (width <= 960) expect(loading.cols).toBe(1)
-    if (width >= 1440) expect(loading.cols).toBe(2)
+    if (width >= 1440) expect(loading.cols).toBe(1)
     expect(loading.srow).toBeGreaterThanOrEqual(55)
     expect(loading.srow).toBeLessThanOrEqual(57)
     expect(loaded.row).toBeGreaterThanOrEqual(55)

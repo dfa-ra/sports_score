@@ -308,12 +308,13 @@ test('live cards are one column through 960px and clamp team names at two lines'
     await expect(cards).toHaveCount(2)
     const narrow = width <= 960
     expect(await page.evaluate(() => window.matchMedia('(max-width: 960px)').matches)).toBe(narrow)
-    expect(await columns(grid)).toBe(narrow ? 1 : 2)
+    const stacked = narrow || width >= 1100
+    expect(await columns(grid)).toBe(stacked ? 1 : 2)
 
     const first = await cards.nth(0).boundingBox()
     const second = await cards.nth(1).boundingBox()
     expect(first && second).toBeTruthy()
-    if (narrow) {
+    if (stacked) {
       expect(second!.y).toBeGreaterThan(first!.y + first!.height - 2)
       expect(Math.abs(first!.x - second!.x)).toBeLessThan(2)
     } else {

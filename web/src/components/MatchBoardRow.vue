@@ -392,7 +392,7 @@ function tapStar() {
       "home score away";
     row-gap: 8px;
     min-height: 0;
-    padding: 12px 0 14px;
+    padding: 12px var(--card-pad) 14px;
   }
   .has-star .when { padding-left: 20px; }
   .when, .status { align-self: center; }
