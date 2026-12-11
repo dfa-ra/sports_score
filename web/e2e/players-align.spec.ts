@@ -174,7 +174,7 @@ test('crest letters and name baselines at 320, 375 and 1440', async ({ page }) =
 
   await page.setViewportSize({ width: 375, height: 900 })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Бомбардиры по турнирам' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Бомбардиры', exact: true })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const home = await page.evaluate(measure)
   report.home = home
@@ -182,7 +182,7 @@ test('crest letters and name baselines at 320, 375 and 1440', async ({ page }) =
     if (crest.letterDelta != null) expect(crest.letterDelta).toBeLessThanOrEqual(0.5)
     if (crest.letterH > 0) expect(crest.letterH).toBeLessThanOrEqual(crest.crestH)
   }
-  const block = page.locator('.block').filter({ has: page.getByRole('heading', { name: 'Бомбардиры по турнирам' }) })
+  const block = page.locator('.block').filter({ has: page.getByRole('heading', { name: 'Бомбардиры', exact: true }) })
   await block.scrollIntoViewIfNeeded()
   await block.screenshot({ path: `${OUT}/home-scorers-375.png` })
 

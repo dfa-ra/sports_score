@@ -39,7 +39,7 @@ test('empty league hides the running block and keeps scorers text', async ({ pag
     await expect(page.getByText('Турниров пока нет')).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Матчи' })).toBeVisible()
     await expect(page.getByText('Матчей пока нет')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Бомбардиры по турнирам' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Бомбардиры', exact: true })).toBeVisible()
     await expect(page.getByText('Голов пока нет')).toBeVisible()
     await expect(page.getByText('Голов ещё нет')).toHaveCount(0)
     await expect(page.locator('.livebar')).toHaveCount(0)
