@@ -90,7 +90,7 @@
   --mood-a: rgba(76, 180, 229, 0.22);
   --mood-b: rgba(255, 255, 255, 0.08);
   --page-gutter: 1rem;
-  --card-pad: 0px;
+  --card-pad: 16px;
   --main-pad-top: 1.4rem;
   --main-pad-bottom: 2.4rem;
   --panel-pad: 1.2rem 1.3rem;
@@ -173,6 +173,14 @@
   --row-scorer: 54px;
   --row-event: 54px;
   --tab-h: auto;
+}
+
+@media (min-width: 721px) {
+  :root { --card-pad: 20px; }
+}
+
+@media (min-width: 1100px) {
+  :root { --card-pad: 24px; }
 }
 
 [data-qualify='R16'] {

@@ -545,6 +545,7 @@ async function logout() {
         <MatchRow
           v-for="match in favMatches"
           :key="match.id"
+          show-badge
           :match="match"
           :home-name="teams.fullName(match.homeTeamId)"
           :away-name="teams.fullName(match.awayTeamId)"

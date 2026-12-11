@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import {
+  crestInitials,
+  presentMatchRow,
+  tournamentBadgeVisible,
+  type MatchRowSource,
+} from '../src/lib/matchRow.ts'
+
+const row = readFileSync(new URL('../src/components/MatchBoardRow.vue', import.meta.url), 'utf8')
+const home = readFileSync(new URL('../src/views/HomeView.vue', import.meta.url), 'utf8')
+const tournament = readFileSync(new URL('../src/views/TournamentDetailView.vue', import.meta.url), 'utf8')
+const calendar = readFileSync(new URL('../src/views/CalendarView.vue', import.meta.url), 'utf8')
+const team = readFileSync(new URL('../src/views/TeamDetailView.vue', import.meta.url), 'utf8')
+
+function match(patch: Partial<MatchRowSource> = {}): MatchRowSource {
+  return {
+    id: 'm1',
+    status: 'FINISHED',
+    homeTeamName: 'Спартак',
+    awayTeamName: 'Зенит',
+    homeScore: 2,
+    awayScore: 1,
+    scheduledAt: '2026-05-14T16:00:00Z',
+    stageLabel: 'Тур 14',
+    tournamentShortName: 'КРОН',
+    ...patch,
+  }
+}
+
+test('finished row shows the stored score, the round and the status', () => {
+  const rowModel = presentMatchRow(match(), { showBadge: true })
+  assert.equal(rowModel.dashed, false)
+  assert.equal(rowModel.homeScore, '2')
+  assert.equal(rowModel.awayScore, '1')
+  assert.equal(rowModel.homeDim, false)
+  assert.equal(rowModel.awayDim, true)
+  assert.equal(rowModel.asideText, 'Тур 14 · Завершён')
+  assert.equal(rowModel.mobileStatus, 'Завершён')
+  assert.equal(rowModel.chip, null)
+  assert.equal(rowModel.showBadge, true)
+  assert.equal(rowModel.badge, 'КРОН')
+  assert.equal(rowModel.dateLabel, '14/05')
+  assert.equal(rowModel.timeLabel, '19:00')
+})
+
+test('a draw keeps both sides at full strength', () => {
+  const rowModel = presentMatchRow(match({ homeScore: 1, awayScore: 1 }))
+  assert.equal(rowModel.homeDim, false)
+  assert.equal(rowModel.awayDim, false)
+})
+
+test('live keeps both sides full strength and says LIVE until the api sends a minute', () => {
+  const plain = presentMatchRow(match({ status: 'LIVE', homeScore: 0, awayScore: 1, minute: null, period: null }))
+  assert.equal(plain.live, true)
+  assert.equal(plain.homeDim, false)
+  assert.equal(plain.awayDim, false)
+  assert.equal(plain.dashed, false)
+  assert.equal(plain.chip?.kind, 'live')
+  assert.equal(plain.chip?.text, 'LIVE')
+  const clock = presentMatchRow(match({ status: 'LIVE', minute: 12, period: 2, periodCount: 2 }))
+  assert.equal(clock.chip?.text, 'LIVE · 2-й тайм · 12′')
+})
+
+test('scheduled replaces the score with dashes and keeps only the round', () => {
+  const rowModel = presentMatchRow(match({ status: 'SCHEDULED', homeScore: 0, awayScore: 0 }))
+  assert.equal(rowModel.dashed, true)
+  assert.equal(rowModel.homeScore, '—')
+  assert.equal(rowModel.awayScore, '—')
+  assert.equal(rowModel.asideText, 'Тур 14')
+  assert.equal(rowModel.mobileStatus, '')
+  assert.equal(rowModel.chip, null)
+  assert.equal(rowModel.homeDim, false)
+})
+
+test('postponed uses a yellow chip and the new date only when the payload has one', () => {
+  const pending = presentMatchRow(match({ status: 'POSTPONED', homeScore: 0, awayScore: 0 }))
+  assert.equal(pending.postponed, true)
+  assert.equal(pending.dashed, true)
+  assert.equal(pending.chip?.text, 'Перенесён')
+  assert.equal(pending.dateLabel, '14/05')
+  assert.equal(pending.timeLabel, '19:00')
+  const moved = presentMatchRow(match({
+    status: 'POSTPONED',
+    rescheduledAt: '2026-06-02T13:30:00Z',
+  }))
+  assert.equal(moved.dateLabel, '02/06')
+  assert.equal(moved.timeLabel, '16:30')
+})
+
+test('a technical forfeit keeps the stored score and the TP chip', () => {
+  const rowModel = presentMatchRow(match({ forfeit: 'away', homeScore: 5, awayScore: 0 }))
+  assert.equal(rowModel.forfeit, true)
+  assert.equal(rowModel.dashed, false)
+  assert.equal(rowModel.homeScore, '5')
+  assert.equal(rowModel.awayScore, '0')
+  assert.equal(rowModel.awayDim, true)
+  assert.equal(rowModel.homeDim, false)
+  assert.equal(rowModel.chip?.kind, 'forfeit')
+  assert.equal(rowModel.chip?.text, 'ТП')
+  assert.equal(rowModel.chip?.label, 'Техническое поражение')
+})
+
+test('the tournament badge follows the list context', () => {
+  assert.equal(tournamentBadgeVisible('home'), true)
+  assert.equal(tournamentBadgeVisible('team'), true)
+  assert.equal(tournamentBadgeVisible('profile'), true)
+  assert.equal(tournamentBadgeVisible('games-all'), true)
+  assert.equal(tournamentBadgeVisible('tournament'), false)
+  assert.equal(tournamentBadgeVisible('running'), false)
+  assert.equal(tournamentBadgeVisible('table'), false)
+  assert.equal(tournamentBadgeVisible('games-one'), false)
+  assert.equal(tournamentBadgeVisible('calendar-headed'), false)
+  const hidden = presentMatchRow(match(), { showBadge: false })
+  assert.equal(hidden.showBadge, false)
+  const nameless = presentMatchRow(match({ tournamentShortName: '', tournamentName: '' }), { showBadge: true })
+  assert.equal(nameless.showBadge, false)
+})
+
+test('a team result chip is win, draw or loss and a missing logo uses two initials', () => {
+  const win = presentMatchRow(match({ homeTeamId: 'h', awayTeamId: 'a' }), {
+    showResult: true,
+    highlightTeamId: 'h',
+  })
+  assert.equal(win.result, 'В')
+  assert.equal(win.resultKind, 'win')
+  const draw = presentMatchRow(match({ homeTeamId: 'h', awayTeamId: 'a', homeScore: 0, awayScore: 0 }), {
+    showResult: true,
+    highlightTeamId: 'h',
+  })
+  assert.equal(draw.result, 'Н')
+  const loss = presentMatchRow(match({ homeTeamId: 'h', awayTeamId: 'a' }), {
+    showResult: true,
+    highlightTeamId: 'a',
+  })
+  assert.equal(loss.result, 'П')
+  assert.equal(crestInitials('Спартак'), 'СП')
+  assert.equal(crestInitials('ФК Зенит'), 'ФК')
+  assert.equal(crestInitials(''), '—')
+  const bare = presentMatchRow(match({ homeLogoUrl: null, awayLogoUrl: '' }), { homeLogo: null, awayLogo: null })
+  assert.equal(bare.homeLogo, null)
+  assert.equal(bare.homeInitials, 'СП')
+  assert.equal(bare.awayInitials, 'ЗЕ')
+})
+
+test('calendar time-only drops the date and the views share one row', () => {
+  const timed = presentMatchRow(match(), { timeOnly: true })
+  assert.equal(timed.dateLabel, '')
+  assert.equal(timed.timeLabel, '19:00')
+  assert.equal(timed.mobileMeta, '19:00 · Тур 14')
+  assert.match(row, /:aria-label="model\.chip\.label"/)
+  assert.match(row, /class="letters"/)
+  assert.match(row, /#f5f8fc/)
+  assert.match(row, /#4cb4e5/)
+  assert.match(row, /rgba\(229, 72, 77, 0\.05\)/)
+  assert.match(home, /show-badge/)
+  assert.match(home, /carousel/)
+  assert.match(home, /class="irow"/)
+  assert.doesNotMatch(home, /<template #when>/)
+  assert.match(tournament, /class="match-row"/)
+  assert.doesNotMatch(tournament, /show-badge/)
+  assert.doesNotMatch(tournament, /<template #when>/)
+  assert.match(calendar, /show-badge/)
+  assert.doesNotMatch(calendar, /:show-badge="filter\.kind === 'all'"/)
+  assert.match(calendar, /:time-only="!liveOnly"/)
+  assert.match(team, /show-badge/)
+  assert.match(team, /:highlight-team-id="team\.id"/)
+})

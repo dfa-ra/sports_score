@@ -5,7 +5,6 @@ import { Client } from '@stomp/stompjs'
 import api from '../api/client'
 import HomeAvatar from '../components/home/HomeAvatar.vue'
 import HomeCrest from '../components/home/HomeCrest.vue'
-import ForfeitBadge from '../components/ForfeitBadge.vue'
 import MatchBoardRow from '../components/MatchBoardRow.vue'
 import ScrollFade from '../components/ScrollFade.vue'
 import { BRAND_MARK_SRC, SITE_NAME } from '../lib/brand'
@@ -23,15 +22,11 @@ import {
   isFutureScheduled,
   matchTournamentChips,
   leaderLine,
-  matchClockLabel,
-  matchDayLabel,
   progressWidth,
   registrationEmpty,
   registrationHeadline,
   runningCardMatches,
   stageText,
-  statusChip,
-  statusText,
   withLiveMinute,
   countLabel,
   orderRunningTournaments,
@@ -41,7 +36,6 @@ import {
   type HomeTournament,
 } from '../lib/homeOverview'
 import { heroLivePreview, heroLiveTail } from '../lib/heroLive'
-import { listPenaltyLine } from '../lib/match'
 import { unitWord } from '../lib/q2Players'
 import { setPageMeta } from '../lib/pageMeta'
 import { nameForms, registeredName } from '../lib/playerTitle'
@@ -168,15 +162,6 @@ async function load(silent = false) {
 
 function badgeOf(tournamentId?: string | null) {
   return badgeClass(badgeIndex(tournaments.value, tournamentId))
-}
-
-function scoreText(match: HomeMatch, side: 'home' | 'away') {
-  if (match.status === 'SCHEDULED' || match.status === 'CANCELLED') return '–'
-  return String(side === 'home' ? match.homeScore : match.awayScore)
-}
-
-function penaltyLine(match: HomeMatch) {
-  return listPenaltyLine(match)
 }
 
 function teamCount(tournament: HomeTournament) {
@@ -427,55 +412,28 @@ onUnmounted(() => {
               <MatchBoardRow
                 v-for="match in upcoming"
                 :key="match.id"
+                show-badge
                 :to="`/matches/${match.id}`"
                 :match="match"
                 :home-name="match.homeTeamName"
                 :away-name="match.awayTeamName"
                 :home-logo="match.homeLogoUrl"
                 :away-logo="match.awayLogoUrl"
-                :home-score="scoreText(match, 'home')"
-                :away-score="scoreText(match, 'away')"
-                :score-dim="match.status === 'SCHEDULED' || match.status === 'CANCELLED'"
-                :penalty="penaltyLine(match)"
-              >
-                <template #when>
-                  <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
-                  <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-                  <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-                  <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
-                </template>
-                <template #status>
-                  <span class="st" :class="statusChip(match, now)">{{ statusText(match, now) }}</span>
-                  <ForfeitBadge :match="match" />
-                </template>
-              </MatchBoardRow>
+              />
             </div>
             <div class="feed-col">
               <p v-if="!recent.length" class="block-empty">Результатов пока нет</p>
               <MatchBoardRow
                 v-for="match in recent"
                 :key="match.id"
+                show-badge
                 :to="`/matches/${match.id}`"
                 :match="match"
                 :home-name="match.homeTeamName"
                 :away-name="match.awayTeamName"
                 :home-logo="match.homeLogoUrl"
                 :away-logo="match.awayLogoUrl"
-                :home-score="scoreText(match, 'home')"
-                :away-score="scoreText(match, 'away')"
-                :penalty="penaltyLine(match)"
-              >
-                <template #when>
-                  <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
-                  <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-                  <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-                  <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
-                </template>
-                <template #status>
-                  <span class="st done">Завершён</span>
-                  <ForfeitBadge :match="match" />
-                </template>
-              </MatchBoardRow>
+              />
             </div>
           </div>
           <div v-if="upcoming.length || recent.length" class="feed-list feed-single" :class="{ 'upcoming-empty': !upcoming.length }">
@@ -483,80 +441,40 @@ onUnmounted(() => {
             <MatchBoardRow
               v-for="match in wideMatches"
               :key="match.id"
+              show-badge
               :to="`/matches/${match.id}`"
               :match="match"
               :home-name="match.homeTeamName"
               :away-name="match.awayTeamName"
               :home-logo="match.homeLogoUrl"
               :away-logo="match.awayLogoUrl"
-              :home-score="scoreText(match, 'home')"
-              :away-score="scoreText(match, 'away')"
-              :score-dim="match.status === 'SCHEDULED' || match.status === 'CANCELLED'"
-              :penalty="penaltyLine(match)"
-            >
-              <template #when>
-                <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
-                <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-                <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-                <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
-              </template>
-              <template #status>
-                <span v-if="match.status === 'FINISHED'" class="st done">Завершён</span>
-                <span v-else class="st" :class="statusChip(match, now)">{{ statusText(match, now) }}</span>
-                <ForfeitBadge :match="match" />
-              </template>
-            </MatchBoardRow>
+            />
           </div>
           <ScrollFade v-if="upcoming.length || recent.length" class="home-feed" fade="#ffffff">
             <div class="feed-cards">
               <div v-for="match in upcoming" :key="`u-${match.id}`" class="mc">
                 <MatchBoardRow
+                  carousel
+                  show-badge
                   :to="`/matches/${match.id}`"
                   :match="match"
                   :home-name="match.homeTeamName"
                   :away-name="match.awayTeamName"
                   :home-logo="match.homeLogoUrl"
                   :away-logo="match.awayLogoUrl"
-                  :home-score="scoreText(match, 'home')"
-                  :away-score="scoreText(match, 'away')"
-                  :score-dim="match.status === 'SCHEDULED' || match.status === 'CANCELLED'"
-                  :penalty="penaltyLine(match)"
-                >
-                  <template #when>
-                    <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
-                    <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-                    <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-                    <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
-                  </template>
-                  <template #status>
-                    <span class="st" :class="statusChip(match, now)">{{ statusText(match, now) }}</span>
-                    <ForfeitBadge :match="match" />
-                  </template>
-                </MatchBoardRow>
+                />
               </div>
               <div v-for="match in recent" :key="`r-${match.id}`" class="mc">
                 <MatchBoardRow
+                  carousel
+                  show-badge
                   :to="`/matches/${match.id}`"
                   :match="match"
                   :home-name="match.homeTeamName"
                   :away-name="match.awayTeamName"
                   :home-logo="match.homeLogoUrl"
                   :away-logo="match.awayLogoUrl"
-                  :home-score="scoreText(match, 'home')"
-                  :away-score="scoreText(match, 'away')"
-                  :penalty="penaltyLine(match)"
-                >
-                  <template #when>
-                    <span v-if="match.tournamentShortName || match.tournamentName" class="tb" :class="badgeOf(match.tournamentId)">{{ match.tournamentShortName || match.tournamentName }}</span>
-                    <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-                    <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-                    <span v-if="match.stageLabel" class="stage">{{ match.stageLabel }}</span>
-                  </template>
-                  <template #status>
-                    <span class="st done">Завершён</span>
-                    <ForfeitBadge :match="match" />
-                  </template>
-                </MatchBoardRow>
+                />
               </div>
             </div>
           </ScrollFade>
@@ -655,20 +573,7 @@ onUnmounted(() => {
             :away-name="match.awayTeamName"
             :home-logo="match.homeLogoUrl"
             :away-logo="match.awayLogoUrl"
-            :home-score="scoreText(match, 'home')"
-            :away-score="scoreText(match, 'away')"
-            :score-dim="match.status === 'SCHEDULED' || match.status === 'CANCELLED'"
-            :penalty="penaltyLine(match)"
-          >
-            <template #when>
-              <b>{{ matchDayLabel(match.scheduledAt) }}</b>
-              <span>{{ matchClockLabel(match.scheduledAt) }}</span>
-            </template>
-            <template #status>
-              <span class="st" :class="statusChip(match, now)">{{ statusText(match, now) }}</span>
-              <ForfeitBadge :match="match" />
-            </template>
-          </MatchBoardRow>
+          />
         </article>
       </div>
       <RouterLink
@@ -1150,7 +1055,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   max-height: none;
   min-height: calc(3 * 115px);
 }
-.matches-card :deep(.skel .body) { min-height: 135px; }
+.matches-card :deep(.skel .body) { min-height: 60px; }
 @media (max-width: 720px) {
   .hero-state, .hero-match, .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1fr; padding: 1.25rem; }
   .hero-card { min-height: 446px; }
@@ -1431,7 +1336,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
     grid-template-rows: none;
     overflow: hidden;
   }
-  .home-feed .mc :deep(.board) { border-top: 0; background: transparent; }
+  .home-feed .mc :deep(.board) { border-top: 0; }
   .mc-top { min-width: 0; }
   .mc-top .tb {
     min-width: 0;
@@ -1508,7 +1413,11 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   padding-left: var(--card-pad);
   scroll-padding-inline: var(--card-pad);
 }
-.home-v2 .home-feed .mc { padding-block: 12px; padding-inline: 0; }
+.home-v2 .home-feed .mc {
+  padding: 0;
+  flex: 0 0 272px;
+  width: 272px;
+}
 .home-v2 .block-error {
   padding: var(--card-pad);
   height: auto;

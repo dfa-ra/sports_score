@@ -427,7 +427,7 @@ onUnmounted(() => {
               v-for="match in groups.flatMap((group) => group.matches)"
               :key="match.id"
               :match="match"
-              :kicker="matchName(match.tournamentId || '')"
+              show-badge
               :home-name="homeName(match)"
               :away-name="awayName(match)"
               :home-logo="teams.logo(match.homeTeamId)"
@@ -449,6 +449,7 @@ onUnmounted(() => {
               v-for="match in group.matches"
               :key="match.id"
               :match="match"
+              :time-only="!liveOnly"
               :home-name="homeName(match)"
               :away-name="awayName(match)"
               :home-logo="teams.logo(match.homeTeamId)"
