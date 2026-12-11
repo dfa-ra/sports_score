@@ -1615,7 +1615,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .home-main > .matches-block.stick,
   .home-main > .running-block.stick {
     position: sticky;
-    top: calc(var(--chrome-h) + 16px);
+    /* Header is static. If it is made fixed, restore header height + 16px. */
+    top: 16px;
     align-self: start;
   }
 }
