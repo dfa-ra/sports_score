@@ -255,6 +255,7 @@ async function deleteTeam() {
       <MatchRow
         v-for="m in played"
         :key="m.id"
+        show-badge
         :match="m"
         :home-name="rowName(m.homeTeamId)"
         :away-name="rowName(m.awayTeamId)"
@@ -267,6 +268,7 @@ async function deleteTeam() {
       <MatchRow
         v-for="m in upcoming"
         :key="m.id"
+        show-badge
         :match="m"
         :home-name="rowName(m.homeTeamId)"
         :away-name="rowName(m.awayTeamId)"

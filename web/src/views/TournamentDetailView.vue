@@ -6,10 +6,10 @@ import api from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { apiError } from '../lib/errors'
 import { APPROVE_BUTTON_LABEL, entryActionError, showApproveButton } from '../lib/tournamentEntryActions'
-import { formatLabel, isTournamentOpenForApply, matchListWhen, tournamentDatesError } from '../lib/format'
-import { cardScoreParts, cardScoreText, rowClock } from '../lib/calendarFeed'
+import { formatLabel, isTournamentOpenForApply, tournamentDatesError } from '../lib/format'
+import { cardScoreText, rowClock } from '../lib/calendarFeed'
 import { goalsPerMatchLabel } from '../lib/homeOverview'
-import { listPenaltyLine, matchInstant, matchStateLabel } from '../lib/match'
+import { matchInstant } from '../lib/match'
 import { collectPaged } from '../lib/pagedList'
 import {
   roundsHaveLive,
@@ -33,9 +33,7 @@ import { stageMap, type QualifyMark } from '../lib/qualifyStages'
 import PlayoffBracket from '../components/PlayoffBracket.vue'
 import CardsStandings from '../components/CardsStandings.vue'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
-import MatchStageNote from '../components/MatchStageNote.vue'
 import StatusBadge from '../components/StatusBadge.vue'
-import ForfeitBadge from '../components/ForfeitBadge.vue'
 import MatchBoardRow from '../components/MatchBoardRow.vue'
 import TeamCrest from '../components/TeamCrest.vue'
 import { parseStandings, standingGroupsHaveRows, type StandingGroup } from '../lib/standings'
@@ -749,7 +747,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
         <StatusBadge :status="team.status" />
       </div>
     </div>
-    <div v-else-if="tab === 'matches'" class="panel stack" role="tabpanel">
+    <div v-else-if="tab === 'matches'" class="panel stack matches" role="tabpanel">
       <h2>Матчи</h2>
       <p v-if="!matchesComplete" class="side-note">Показаны не все матчи</p>
       <EmptyState v-if="!matches.length" title="Матчей нет" />
@@ -763,20 +761,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
         :away-name="m.awayTeamName || names.fullName(m.awayTeamId)"
         :home-logo="names.logo(m.homeTeamId)"
         :away-logo="names.logo(m.awayTeamId)"
-        :home-score="cardScoreParts(m).home"
-        :away-score="cardScoreParts(m).away"
-        :score-dim="cardScoreParts(m).dash"
-        :penalty="listPenaltyLine(m)"
-      >
-        <template #when>
-          <MatchStageNote :match="m" />
-          <b>{{ matchListWhen(m) }}</b>
-        </template>
-        <template #status>
-          <span v-if="matchStateLabel(m.status)" class="match-state">{{ matchStateLabel(m.status) }}</span>
-          <ForfeitBadge :match="m" />
-        </template>
-      </MatchBoardRow>
+      />
     </div>
     <PlayoffBracket
       v-else-if="tab === 'playoff'"
@@ -1155,5 +1140,10 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   gap: 0.45rem;
   align-items: center;
   color: var(--text-strong);
+}
+/* The panel pad is the inset. The row's own horizontal pad would stack on it. */
+.matches :deep(.board .body) {
+  padding-left: 0;
+  padding-right: 0;
 }
 </style>

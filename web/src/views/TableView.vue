@@ -763,7 +763,7 @@ async function load(options?: { rememberPlayoff?: boolean; listAll?: boolean }) 
     font-weight: 800;
     letter-spacing: 0.04em;
   }
-  .sheet :deep(.board) { display: contents; }
+  .sheet :deep(.board:has(> .line)) { display: contents; }
   .sheet :deep(.line) { grid-column: 1; min-width: 0; width: 100%; }
   .sheet :deep(.line.head) {
     grid-row: 1;
