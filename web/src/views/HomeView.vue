@@ -91,22 +91,35 @@ const liveKey = computed(() => overview.value.live.slice(0, 5).map((match) => ma
 const upcoming = computed(() => feedUpcoming(overview.value, chip.value, nextMatch.value?.id))
 const recent = computed(() => feedRecent(overview.value, chip.value))
 const wideMatches = computed(() => feedWide(upcoming.value, recent.value))
-const matchesCardEl = ref<HTMLElement | null>(null)
+const matchesBlockEl = ref<HTMLElement | null>(null)
+const runningBlockEl = ref<HTMLElement | null>(null)
 const matchesCanStick = ref(false)
-let matchesStickObserver: ResizeObserver | null = null
+const runningCanStick = ref(false)
+let columnStickObserver: ResizeObserver | null = null
 
-function syncMatchesStick() {
-  const card = matchesCardEl.value
+function bindColumnStick(column: HTMLElement | null) {
+  if (column) columnStickObserver?.observe(column)
+}
+
+function syncColumnStick() {
   const wideTall = window.matchMedia('(min-width: 1100px) and (min-height: 760px)').matches
-  if (!card || !wideTall) {
+  if (!wideTall) {
     matchesCanStick.value = false
+    runningCanStick.value = false
     return
   }
   const header = document.querySelector('header.chrome')
   const headerHeight = header?.getBoundingClientRect().height ?? 0
   const room = window.innerHeight - headerHeight - 16
-  matchesCanStick.value = card.getBoundingClientRect().height <= room
+  matchesCanStick.value = !!matchesBlockEl.value && matchesBlockEl.value.getBoundingClientRect().height <= room
+  runningCanStick.value = !!runningBlockEl.value && runningBlockEl.value.getBoundingClientRect().height <= room
 }
+
+watch([matchesBlockEl, runningBlockEl], () => {
+  bindColumnStick(matchesBlockEl.value)
+  bindColumnStick(runningBlockEl.value)
+  syncColumnStick()
+})
 
 const activeScorers = computed(() => scorerGroups.value.find((group) => group.tournamentId === scorerTab.value) || scorerGroups.value[0] || null)
 const heroStage = computed(() => {
@@ -260,20 +273,19 @@ onMounted(() => {
   refreshTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') void load(true)
   }, 60_000)
-  syncMatchesStick()
-  if (matchesCardEl.value) {
-    matchesStickObserver = new ResizeObserver(() => syncMatchesStick())
-    matchesStickObserver.observe(matchesCardEl.value)
-  }
-  window.addEventListener('resize', syncMatchesStick)
+  columnStickObserver = new ResizeObserver(() => syncColumnStick())
+  bindColumnStick(matchesBlockEl.value)
+  bindColumnStick(runningBlockEl.value)
+  syncColumnStick()
+  window.addEventListener('resize', syncColumnStick)
 })
 
 onUnmounted(() => {
   window.clearInterval(clockTimer)
   window.clearInterval(refreshTimer)
   client?.deactivate()
-  matchesStickObserver?.disconnect()
-  window.removeEventListener('resize', syncMatchesStick)
+  columnStickObserver?.disconnect()
+  window.removeEventListener('resize', syncColumnStick)
 })
 </script>
 
@@ -355,12 +367,12 @@ onUnmounted(() => {
     </div>
 
     <div class="home-main">
-    <div class="container block matches-block">
+    <div ref="matchesBlockEl" class="container block matches-block" :class="{ stick: matchesCanStick }">
       <div class="section-title">
         <h2>Матчи</h2>
         <RouterLink class="more-link" to="/calendar">Все игры</RouterLink>
       </div>
-      <div ref="matchesCardEl" class="card matches-card" :class="{ stick: matchesCanStick }">
+      <div class="card matches-card">
         <template v-if="!loaded">
           <div class="filters" aria-hidden="true">
             <div class="chips">
@@ -553,7 +565,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <div v-if="showTournaments" class="container block running-block">
+    <div v-if="showTournaments" ref="runningBlockEl" class="container block running-block" :class="{ stick: runningCanStick }">
       <div class="section-title">
         <h2>Идут сейчас</h2>
         <RouterLink class="more-link" to="/tournaments">Все турниры</RouterLink>
@@ -1600,10 +1612,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 
 @media (min-width: 1100px) and (min-height: 760px) {
-  .home-main > .matches-block:has(.matches-card.stick) {
-    align-self: stretch;
-  }
-  .matches-card.stick {
+  .home-main > .matches-block.stick,
+  .home-main > .running-block.stick {
     position: sticky;
     top: calc(var(--chrome-h) + 16px);
     align-self: start;
