@@ -149,7 +149,9 @@ async function onGoogle(idToken: string) {
       <div class="page-title">
         <h1>Регистрация</h1>
       </div>
-      <GoogleSignInButton @success="onGoogle" @error="error = $event" />
+      <div class="register-google">
+        <GoogleSignInButton @success="onGoogle" @error="error = $event" />
+      </div>
       <p v-if="googleClientId" class="muted">Через Google — только болельщик</p>
       <form class="stack" novalidate @submit.prevent="submit">
         <label class="field" :class="{ invalid: fieldErrors.firstName }">Имя *
@@ -229,6 +231,7 @@ async function onGoogle(idToken: string) {
 <style scoped>
 .auth-wrap { display: grid; place-items: center; min-height: calc(100vh - 170px); }
 .card { width: min(520px, 100%); border-radius: 28px 18px 24px 16px; }
+.register-google :deep(.google-host) { display: flex; justify-content: center; }
 .role-pick { display: grid; gap: 0.7rem; }
 .role-card {
   text-align: left;
