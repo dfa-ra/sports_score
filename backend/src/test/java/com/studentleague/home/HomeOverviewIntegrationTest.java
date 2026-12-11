@@ -70,8 +70,9 @@ class HomeOverviewIntegrationTest extends AbstractIntegrationTest {
         activate(adminToken, beta);
 
         Instant past = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
-        // Sooner than leftover kickoffs other tests leave on the shared database.
-        Instant soon = Instant.now().plusSeconds(1).truncatedTo(ChronoUnit.SECONDS);
+        // Five minutes stays ahead of setup, and still sooner than leftover kickoffs
+        // other tests leave on the shared database.
+        Instant soon = Instant.now().plus(5, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.SECONDS);
         Instant later = soon.plus(1, ChronoUnit.DAYS);
         String alphaDone = createMatch(adminToken, alpha, teamA, teamB, past);
         String alphaNext = createMatch(adminToken, alpha, teamA, teamB, soon);
