@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   crestInitials,
   DESKTOP_MATCH_ROW_COLUMNS,
+  MATCH_ROW_SCOREBOARD_MAX_PX,
   presentMatchRow,
   scoreColonOffsetPx,
   tournamentBadgeVisible,
@@ -15,6 +16,9 @@ const home = readFileSync(new URL('../src/views/HomeView.vue', import.meta.url),
 const tournament = readFileSync(new URL('../src/views/TournamentDetailView.vue', import.meta.url), 'utf8')
 const calendar = readFileSync(new URL('../src/views/CalendarView.vue', import.meta.url), 'utf8')
 const team = readFileSync(new URL('../src/views/TeamDetailView.vue', import.meta.url), 'utf8')
+const profile = readFileSync(new URL('../src/views/ProfileView.vue', import.meta.url), 'utf8')
+const mainCss = readFileSync(new URL('../src/styles/main.css', import.meta.url), 'utf8')
+const viteConfig = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8')
 
 function match(patch: Partial<MatchRowSource> = {}): MatchRowSource {
   return {
@@ -107,8 +111,8 @@ test('a technical forfeit keeps the stored score and the TP chip', () => {
 test('the tournament badge follows the list context', () => {
   assert.equal(tournamentBadgeVisible('home'), true)
   assert.equal(tournamentBadgeVisible('team'), true)
-  assert.equal(tournamentBadgeVisible('profile'), true)
-  assert.equal(tournamentBadgeVisible('games-all'), true)
+  assert.equal(tournamentBadgeVisible('profile'), false)
+  assert.equal(tournamentBadgeVisible('games-all'), false)
   assert.equal(tournamentBadgeVisible('tournament'), false)
   assert.equal(tournamentBadgeVisible('running'), false)
   assert.equal(tournamentBadgeVisible('table'), false)
@@ -163,19 +167,31 @@ test('calendar time-only drops the date and the views share one row', () => {
   assert.match(tournament, /class="match-row"/)
   assert.doesNotMatch(tournament, /show-badge/)
   assert.doesNotMatch(tournament, /<template #when>/)
-  assert.match(calendar, /show-badge/)
+  assert.doesNotMatch(calendar, /show-badge/)
   assert.doesNotMatch(calendar, /:show-badge="filter\.kind === 'all'"/)
   assert.match(calendar, /:time-only="!liveOnly"/)
+  assert.match(calendar, /class="card skeleton match-skel"/)
   assert.match(team, /show-badge/)
   assert.match(team, /:highlight-team-id="team\.id"/)
+  assert.doesNotMatch(profile, /show-badge/)
+  assert.doesNotMatch(tournament, /--card-pad:\s*16px/)
+  assert.doesNotMatch(calendar, /--card-pad:\s*16px/)
+  assert.doesNotMatch(team, /--card-pad:\s*16px/)
+  assert.match(mainCss, /@media \(min-width: 720px\) \{\s*:root \{ --card-pad: 20px; \}/)
+  assert.doesNotMatch(mainCss, /@media \(min-width: 721px\) \{\s*:root \{ --card-pad: 20px; \}/)
 })
 
-test('scoreboard follows a container of at most 639px and a wider slot keeps the 128px grid', () => {
+test('scoreboard follows one container threshold of 719px and a wider slot keeps the 128px grid', () => {
+  assert.equal(MATCH_ROW_SCOREBOARD_MAX_PX, 719)
   assert.match(row, /container:\s*matchrow\s*\/\s*inline-size/)
-  assert.match(row, /@container\s+matchrow\s*\(max-width:\s*639px\)/)
+  assert.match(row, /@container\s+matchrow\s*\(max-width:\s*var\(--match-row-scoreboard-max\)\)/)
+  assert.match(viteConfig, /MATCH_ROW_SCOREBOARD_MAX_PX/)
+  assert.match(viteConfig, /var\(--match-row-scoreboard-max\)/)
+  assert.doesNotMatch(row, /639px/)
+  assert.doesNotMatch(row, /640px/)
   assert.doesNotMatch(row, /@media\s*\(max-width:\s*720px\)/)
   assert.doesNotMatch(row, /@media\s*\(min-width:\s*721px\)/)
-  const start = row.indexOf('@container matchrow (max-width: 639px)')
+  const start = row.indexOf('@container matchrow (max-width: var(--match-row-scoreboard-max))')
   assert.ok(start > 0)
   const scoreboard = row.slice(start)
   const wide = row.slice(0, start)
@@ -187,15 +203,24 @@ test('scoreboard follows a container of at most 639px and a wider slot keeps the
   assert.match(scoreboard, /text-overflow:\s*unset/)
   assert.match(scoreboard, /#8a99ad/)
   assert.match(scoreboard, /padding:\s*12px var\(--card-pad\)/)
-  assert.match(scoreboard, /\.skel \.body \{ min-height: 107px; \}/)
+  assert.match(scoreboard, /\.skel \.body \{[^}]*min-height:\s*105px/)
+  assert.match(scoreboard, /\.skel \.body \{[^}]*height:\s*105px/)
+  assert.match(scoreboard, /\.has-star \.mob \{ padding-left: 24px; \}/)
   assert.doesNotMatch(scoreboard, /grid-template-columns:\s*128px 1fr auto 1fr 128px/)
   assert.doesNotMatch(scoreboard, /16px 64px/)
   assert.doesNotMatch(scoreboard, /grid-template-columns:\s*64px/)
   assert.match(wide, /grid-template-columns:\s*128px 1fr auto 1fr 128px/)
-  assert.match(wide, /\.star\s*\{[^}]*grid-column:\s*1/)
+  assert.match(wide, /\.star\s*\{[^}]*position:\s*absolute/)
   assert.match(wide, /\.when\s*\{[^}]*grid-column:\s*1/)
-  assert.match(home, /\.matches-card :deep\(\.skel \.body\) \{ min-height: 107px; \}/)
-  assert.doesNotMatch(home, /\.matches-card :deep\(\.skel \.body\) \{ min-height: 60px; \}/)
+  assert.match(wide, /\.skel \.body \{[^}]*height:\s*60px/)
+  assert.match(wide, /\.board\.skel,\s*\.skel \.body \{ width: 100%; \}/)
+  assert.doesNotMatch(home, /min-height:\s*107px/)
+  const firstBody = row.indexOf('class="body"')
+  const star = row.indexOf('class="star"')
+  const linkBody = row.indexOf('class="body"', firstBody + 1)
+  assert.ok(firstBody > 0 && star > firstBody && linkBody > star)
+  assert.ok(row.indexOf('</button>') < row.indexOf('<component'))
+  assert.equal(row.indexOf('class="star"', linkBody), -1)
 })
 
 test('desktop colon offset is 0px with equal 128px tracks and ghost digits', () => {
@@ -203,7 +228,8 @@ test('desktop colon offset is 0px with equal 128px tracks and ghost digits', () 
   assert.match(row, /grid-template-columns:\s*128px 1fr auto 1fr 128px/)
   assert.doesNotMatch(row, /grid-template-columns:\s*16px 64px/)
   assert.doesNotMatch(row, /grid-template-columns:\s*64px/)
-  assert.match(row, /\.star\s*\{[^}]*grid-column:\s*1/)
+  assert.match(row, /\.star\s*\{[^}]*position:\s*absolute/)
+  assert.match(row, /\.has-star \.when \{ padding-left: 22px; \}/)
   assert.match(row, /\.when\s*\{[^}]*grid-column:\s*1/)
   assert.match(row, /class="ghost" aria-hidden="true">\{\{ model\.awayScore \}\}/)
   assert.match(row, /class="ghost" aria-hidden="true">\{\{ model\.homeScore \}\}/)

@@ -3,11 +3,13 @@ import { periodLabel } from './format.ts'
 import { listPenaltyLine, matchInstant, matchOutcome, type MatchDateSource } from './match.ts'
 import { moscowClock, moscowDayMonth } from './moscowTime.ts'
 
+export { MATCH_ROW_SCOREBOARD_MAX_PX } from './matchRowBreakpoint.ts'
+
 /**
- * Where the row is drawn. The tournament badge is only for a mixed list:
- * home, a team page, profile favorites, and Games with «Все турниры».
- * A tournament's own matches and a calendar list that already has that
- * tournament's header do not repeat it.
+ * Where the row is drawn. The tournament badge sits inside the row only on
+ * the home page and a team page. The calendar, including «Все турниры»,
+ * keeps the tournament in the group header. Favorites and every other list
+ * leave the badge off.
  */
 export type MatchRowPlace =
   | 'home'
@@ -86,7 +88,7 @@ export type MatchRowModel = {
 
 const DASH = '—'
 
-/** Wide-list tracks when the row container is at least 640px. Both side columns are 128px, so the colon can sit on the row center. */
+/** Wide-list tracks when the row container is wider than MATCH_ROW_SCOREBOARD_MAX_PX. Both side columns are 128px, so the colon can sit on the row center. */
 export const DESKTOP_MATCH_ROW_COLUMNS = '128px 1fr auto 1fr 128px'
 
 export type ScoreColonLayout = {
@@ -117,7 +119,7 @@ export function scoreColonOffsetPx(layout: ScoreColonLayout): number {
 }
 
 export function tournamentBadgeVisible(place: MatchRowPlace): boolean {
-  return place === 'home' || place === 'team' || place === 'profile' || place === 'games-all'
+  return place === 'home' || place === 'team'
 }
 
 /** First two letters of the name. A missing name stays a dash, not a made-up crest. */

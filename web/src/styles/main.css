@@ -175,7 +175,7 @@
   --tab-h: auto;
 }
 
-@media (min-width: 721px) {
+@media (min-width: 720px) {
   :root { --card-pad: 20px; }
 }
 

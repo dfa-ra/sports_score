@@ -427,7 +427,6 @@ onUnmounted(() => {
               v-for="match in groups.flatMap((group) => group.matches)"
               :key="match.id"
               :match="match"
-              show-badge
               :home-name="homeName(match)"
               :away-name="awayName(match)"
               :home-logo="teams.logo(match.homeTeamId)"
@@ -628,6 +627,7 @@ onUnmounted(() => {
 .state, .skeleton { padding: 1.4rem 1rem; display: grid; justify-items: center; gap: 0.7rem; text-align: center; }
 .skeleton.match-skel {
   display: block;
+  width: 100%;
   padding: 0;
   height: auto;
   min-height: 0;
@@ -783,6 +783,7 @@ onUnmounted(() => {
   }
   .skeleton.match-skel {
     display: block;
+    width: 100%;
     height: auto;
     min-height: 0;
     max-height: none;

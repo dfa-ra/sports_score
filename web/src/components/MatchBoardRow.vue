@@ -78,15 +78,15 @@ function tapStar() {
     class="board"
     :class="{ 'has-star': showStar, live: model.live, carousel }"
   >
+    <button
+      v-if="showStar"
+      class="star"
+      type="button"
+      :class="{ on: starred }"
+      :aria-label="starred ? 'Убрать из избранного' : 'В избранное'"
+      @click.stop="tapStar"
+    >★</button>
     <component :is="href ? RouterLink : 'div'" class="body" v-bind="href ? { to: href } : {}">
-      <button
-        v-if="showStar"
-        class="star"
-        type="button"
-        :class="{ on: starred }"
-        :aria-label="starred ? 'Убрать из избранного' : 'В избранное'"
-        @click.prevent.stop="tapStar"
-      >★</button>
       <span class="when">
         <b v-if="model.dateLabel" class="date">{{ model.dateLabel }}</b>
         <span v-if="model.timeLabel" class="time">{{ model.timeLabel }}</span>
@@ -180,6 +180,9 @@ function tapStar() {
 
 <style scoped>
 .board {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   background: #fff;
@@ -191,7 +194,7 @@ function tapStar() {
 .board.live { background: rgba(229, 72, 77, 0.05); }
 .body {
   display: grid;
-  /* Wide slot, container at least 640px. Equal 128px sides, star shares the left track with the kickoff. */
+  /* Wide slot, wider than the scoreboard threshold. Equal 128px sides. The star overlays the left track. */
   grid-template-columns: 128px 1fr auto 1fr 128px;
   column-gap: 8px;
   align-items: center;
@@ -208,14 +211,13 @@ function tapStar() {
   outline-offset: -2px;
 }
 .star {
-  grid-column: 1;
-  grid-row: 1;
-  position: relative;
+  position: absolute;
   z-index: 1;
+  left: var(--card-pad);
+  top: 50%;
+  transform: translateY(-50%);
   width: 16px;
   height: 16px;
-  justify-self: start;
-  align-self: center;
   border: 0;
   padding: 0;
   background: transparent;
@@ -443,23 +445,33 @@ function tapStar() {
 .bone.side:nth-child(2) { justify-self: end; }
 .bone.score { width: 48px; justify-self: center; }
 .bone.aside { width: 72px; justify-self: end; }
-.skel .body { min-height: 60px; pointer-events: none; }
+.board.skel,
+.skel .body { width: 100%; }
+.skel .body {
+  min-height: 60px;
+  height: 60px;
+  pointer-events: none;
+}
 
-/* Scoreboard when the row slot is at most 639px. At 640px and above the 128px grid stays. */
-@container matchrow (max-width: 639px) {
+/* Scoreboard at the shared threshold. The next pixel up keeps the 128px grid. */
+@container matchrow (max-width: var(--match-row-scoreboard-max)) {
   .body,
   .has-star .body {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 8px;
     min-height: 0;
+    height: auto;
     align-items: stretch;
     padding: 12px var(--card-pad);
   }
-  .has-star .body { grid-template-columns: 16px minmax(0, 1fr); }
   .when,
   .mid,
   .aside { display: none; }
-  .star { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; }
+  .star {
+    top: 12px;
+    transform: none;
+  }
+  .has-star .mob { padding-left: 24px; }
   .side.home,
   .side.away { grid-column: 1 / -1; }
   .mob {
@@ -471,7 +483,6 @@ function tapStar() {
     gap: 8px;
     min-width: 0;
   }
-  .has-star .mob { grid-column: 2; grid-row: 1; }
   .side.home { grid-row: 2; }
   .side.away { grid-row: 3; }
   .mmeta {
@@ -532,6 +543,13 @@ function tapStar() {
   }
   .pts.dim,
   .name.dim { color: #8a99ad; }
-  .skel .body { min-height: 107px; }
+  .skel .when { display: block; width: 46%; height: 12px; }
+  .skel .bone.score,
+  .skel .aside { display: none; }
+  .skel .bone.side { width: 100%; height: 24px; }
+  .skel .body {
+    min-height: 105px;
+    height: 105px;
+  }
 }
 </style>

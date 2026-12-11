@@ -1055,7 +1055,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   max-height: none;
   min-height: calc(3 * 115px);
 }
-.matches-card :deep(.skel .body) { min-height: 107px; }
 @media (max-width: 720px) {
   .hero-state, .hero-match, .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1fr; padding: 1.25rem; }
   .hero-card { min-height: 446px; }
@@ -1269,7 +1268,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .sk-hero { height: 124px; min-height: 124px; border-radius: 16px; }
   .sk-stats { height: 84px; min-height: 84px; border-radius: 12px; }
   .sk-matches { height: 126px; min-height: 126px; }
-  .sk-tcard.skeleton { height: 433px; min-height: 433px; }
   .feed-cards { min-height: calc(118px + 16px); }
   .scorer-body, .scorer-empty { min-height: calc(5 * 56px); }
   .matches-card .block-empty { min-height: calc(118px + 16px); }
@@ -1518,15 +1516,10 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .sk-matches { height: 126px; min-height: 126px; }
 }
 
-@media (max-width: 375px) {
-  .sk-tcard.skeleton { height: 459px; min-height: 459px; }
-}
-
 @media (min-width: 721px) {
-  .sk-tcard.skeleton { height: 351px; min-height: 351px; }
   .matches-card:has(.skel) {
-    height: 440px;
-    min-height: 440px;
+    height: auto;
+    min-height: 0;
   }
   .matches-card:has(.skel) .feed-list,
   .matches-card:has(.skel) .feed-col {
@@ -1536,11 +1529,6 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 
 @media (min-width: 720px) and (max-width: 720px) {
   .sk-stats { height: 98px; min-height: 98px; }
-}
-
-@media (min-width: 961px) {
-  /* Narrow tournament cards use the scoreboard row, so the skeleton grows by that row. */
-  .sk-tcard.skeleton { height: 398px; min-height: 398px; }
 }
 
 @media (min-width: 1100px) and (min-height: 760px) {
