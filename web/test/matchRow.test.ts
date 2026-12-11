@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
   crestInitials,
+  DESKTOP_MATCH_ROW_COLUMNS,
   presentMatchRow,
+  scoreColonOffsetPx,
   tournamentBadgeVisible,
   type MatchRowSource,
 } from '../src/lib/matchRow.ts'
@@ -166,4 +168,28 @@ test('calendar time-only drops the date and the views share one row', () => {
   assert.match(calendar, /:time-only="!liveOnly"/)
   assert.match(team, /show-badge/)
   assert.match(team, /:highlight-team-id="team\.id"/)
+})
+
+test('desktop colon offset is 0px with equal 128px tracks and ghost digits', () => {
+  assert.equal(DESKTOP_MATCH_ROW_COLUMNS, '128px 1fr auto 1fr 128px')
+  assert.match(row, /grid-template-columns:\s*128px 1fr auto 1fr 128px/)
+  assert.doesNotMatch(row, /grid-template-columns:\s*16px 64px/)
+  assert.doesNotMatch(row, /grid-template-columns:\s*64px/)
+  assert.match(row, /\.star\s*\{[^}]*grid-column:\s*1/)
+  assert.match(row, /\.when\s*\{[^}]*grid-column:\s*1/)
+  assert.match(row, /class="ghost" aria-hidden="true">\{\{ model\.awayScore \}\}/)
+  assert.match(row, /class="ghost" aria-hidden="true">\{\{ model\.homeScore \}\}/)
+  assert.match(row, /\.fit\s*\{[^}]*tabular-nums/)
+  const shared = {
+    rowWidth: 960,
+    leftSide: 128,
+    rightSide: 128,
+    gap: 8,
+    homeWidth: 16,
+    awayWidth: 32,
+    colonWidth: 12,
+  }
+  assert.equal(scoreColonOffsetPx({ ...shared, ghostDigits: true }), 0)
+  assert.notEqual(scoreColonOffsetPx({ ...shared, ghostDigits: false }), 0)
+  assert.notEqual(scoreColonOffsetPx({ ...shared, leftSide: 64, rightSide: 128, ghostDigits: true }), 0)
 })

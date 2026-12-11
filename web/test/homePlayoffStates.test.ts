@@ -35,8 +35,9 @@ test('home blocks keep their own loading, empty and error copy', () => {
 test('home spacing keeps the variant B row and does not pad the carousel card', () => {
   assert.match(row, /padding: 12px var\(--card-pad\)/)
   assert.doesNotMatch(row, /padding: 12px 0 14px/)
-  assert.match(row, /grid-template-columns: 16px 64px minmax\(0, 1fr\) auto minmax\(0, 1fr\) 128px/)
-  assert.match(row, /grid-template-columns: 64px minmax\(0, 1fr\) auto minmax\(0, 1fr\) 128px/)
+  assert.match(row, /grid-template-columns: 128px 1fr auto 1fr 128px/)
+  assert.doesNotMatch(row, /grid-template-columns: 16px 64px/)
+  assert.doesNotMatch(row, /grid-template-columns: 64px/)
   assert.match(row, /font-size: 26px/)
   assert.match(row, /min-height: 60px/)
   assert.match(home, /--card-pad: 16px/)

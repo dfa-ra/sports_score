@@ -107,9 +107,21 @@ function tapStar() {
         <b class="pts" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</b>
       </span>
       <span class="mid" :class="{ dim: model.dashed }">
-        <span class="num" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</span>
-        <span class="sep">:</span>
-        <span class="num" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</span>
+        <span class="line">
+          <span class="gh">
+            <span class="fit">
+              <span class="num" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</span>
+              <span class="ghost" aria-hidden="true">{{ model.awayScore }}</span>
+            </span>
+          </span>
+          <span class="sep">:</span>
+          <span class="ga">
+            <span class="fit">
+              <span class="num" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</span>
+              <span class="ghost" aria-hidden="true">{{ model.homeScore }}</span>
+            </span>
+          </span>
+        </span>
         <small v-if="model.penalty" class="pens">{{ model.penalty }}</small>
       </span>
       <span class="side away">
@@ -177,7 +189,8 @@ function tapStar() {
 .board.live { background: rgba(229, 72, 77, 0.05); }
 .body {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto minmax(0, 1fr) 128px;
+  /* Equal 128px sides from 721px. The star shares the left track with the kickoff. */
+  grid-template-columns: 128px 1fr auto 1fr 128px;
   column-gap: 8px;
   align-items: center;
   box-sizing: border-box;
@@ -187,18 +200,20 @@ function tapStar() {
   text-decoration: none;
   min-width: 0;
 }
-.has-star .body {
-  grid-template-columns: 16px 64px minmax(0, 1fr) auto minmax(0, 1fr) 128px;
-}
 .body:hover { background: #f5f8fc; color: inherit; }
 .body:focus-visible {
   outline: 2px solid #4cb4e5;
   outline-offset: -2px;
 }
 .star {
+  grid-column: 1;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
   width: 16px;
   height: 16px;
-  justify-self: center;
+  justify-self: start;
+  align-self: center;
   border: 0;
   padding: 0;
   background: transparent;
@@ -209,12 +224,19 @@ function tapStar() {
 }
 .star.on { color: #4cb4e5; }
 .when {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-width: 0;
   line-height: 1.15;
 }
+.has-star .when { padding-left: 22px; }
+.side.home { grid-column: 2; grid-row: 1; }
+.mid { grid-column: 3; grid-row: 1; }
+.side.away { grid-column: 4; grid-row: 1; }
+.aside { grid-column: 5; grid-row: 1; }
 .date {
   color: #00205b;
   font-size: 14px;
@@ -274,6 +296,7 @@ function tapStar() {
   flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
+  justify-self: center;
   gap: 0 1px;
   color: #00205b;
   font-size: 26px;
@@ -282,6 +305,29 @@ function tapStar() {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.line {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+}
+.fit {
+  display: inline-grid;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fit > span { grid-area: 1 / 1; }
+.gh .fit { justify-items: end; }
+.ga .fit { justify-items: start; }
+.num, .ghost { white-space: nowrap; }
+.ghost {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.sep { text-align: center; }
 .mid .num.dim,
 .mid.dim { color: #8a99ad; }
 .pens {
@@ -409,7 +455,9 @@ function tapStar() {
   .when,
   .mid,
   .aside { display: none; }
-  .star { grid-column: 1; grid-row: 1; align-self: center; }
+  .star { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; }
+  .side.home,
+  .side.away { grid-column: 1 / -1; }
   .mob {
     display: flex;
     grid-column: 1 / -1;
@@ -492,7 +540,9 @@ function tapStar() {
 .board.carousel .when,
 .board.carousel .mid,
 .board.carousel .aside { display: none; }
-.board.carousel .star { grid-column: 1; grid-row: 1; align-self: center; }
+.board.carousel .star { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; }
+.board.carousel .side.home,
+.board.carousel .side.away { grid-column: 1 / -1; }
 .board.carousel .mob {
   display: flex;
   grid-column: 1 / -1;

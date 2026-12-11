@@ -86,6 +86,36 @@ export type MatchRowModel = {
 
 const DASH = '—'
 
+/** Desktop tracks from 721px. Both side columns are 128px, so the colon can sit on the row center. */
+export const DESKTOP_MATCH_ROW_COLUMNS = '128px 1fr auto 1fr 128px'
+
+export type ScoreColonLayout = {
+  rowWidth: number
+  leftSide: number
+  rightSide: number
+  /** Gap between adjacent tracks. Five tracks have four gaps. */
+  gap: number
+  homeWidth: number
+  awayWidth: number
+  colonWidth: number
+  /** Ghost digits make both sides as wide as the wider score. */
+  ghostDigits: boolean
+}
+
+/**
+ * Signed distance, in px, from the row center to the score colon.
+ * Zero means the colon is centered. Equal side tracks and ghost digits
+ * keep it there even when the two scores have different widths.
+ */
+export function scoreColonOffsetPx(layout: ScoreColonLayout): number {
+  const leftDigits = layout.ghostDigits ? Math.max(layout.homeWidth, layout.awayWidth) : layout.homeWidth
+  const rightDigits = layout.ghostDigits ? Math.max(layout.homeWidth, layout.awayWidth) : layout.awayWidth
+  const scoreWidth = leftDigits + layout.colonWidth + rightDigits
+  const free = layout.rowWidth - layout.leftSide - layout.rightSide - scoreWidth - layout.gap * 4
+  const colonCenter = layout.leftSide + layout.gap + free / 2 + layout.gap + leftDigits + layout.colonWidth / 2
+  return colonCenter - layout.rowWidth / 2
+}
+
 export function tournamentBadgeVisible(place: MatchRowPlace): boolean {
   return place === 'home' || place === 'team' || place === 'profile' || place === 'games-all'
 }
