@@ -468,7 +468,8 @@ function tapStar() {
   .mid,
   .aside { display: none; }
   .star {
-    top: 12px;
+    /* Body padding is 12px. The meta line is 20px, the star is 16px, so 2px centers it on that line. */
+    top: 14px;
     transform: none;
   }
   .has-star .mob { padding-left: 24px; }
@@ -548,8 +549,9 @@ function tapStar() {
   .skel .aside { display: none; }
   .skel .bone.side { width: 100%; height: 24px; }
   .skel .body {
-    min-height: 105px;
-    height: 105px;
+    /* Real scoreboard body is 108px. The row border adds the last pixel. */
+    min-height: 108px;
+    height: 108px;
   }
 }
 </style>
