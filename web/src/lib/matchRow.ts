@@ -86,7 +86,7 @@ export type MatchRowModel = {
 
 const DASH = '—'
 
-/** Desktop tracks from 721px. Both side columns are 128px, so the colon can sit on the row center. */
+/** Wide-list tracks when the row container is at least 640px. Both side columns are 128px, so the colon can sit on the row center. */
 export const DESKTOP_MATCH_ROW_COLUMNS = '128px 1fr auto 1fr 128px'
 
 export type ScoreColonLayout = {

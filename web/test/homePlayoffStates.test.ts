@@ -94,7 +94,8 @@ test('both home columns stick only in the wide tall query', () => {
   assert.match(home, /\.sk-tcard\.skeleton \{ height: 433px; min-height: 433px;/)
   assert.match(home, /\.sk-tcard\.skeleton \{ height: 459px; min-height: 459px;/)
   assert.match(home, /\.sk-tcard\.skeleton \{ height: 351px; min-height: 351px;/)
-  assert.match(home, /\.matches-card :deep\(\.skel \.body\) \{ min-height: 60px; \}/)
+  assert.match(home, /\.matches-card :deep\(\.skel \.body\) \{ min-height: 107px; \}/)
+  assert.doesNotMatch(home, /\.matches-card :deep\(\.skel \.body\) \{ min-height: 60px; \}/)
   assert.doesNotMatch(home, /\.sk-stats \{ height: 58px/)
 })
 

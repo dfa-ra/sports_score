@@ -185,11 +185,13 @@ function tapStar() {
   background: #fff;
   border-top: 1px solid var(--line);
   color: inherit;
+  /* The row measures the list slot it sits in: a home column, a running card, a carousel card, or a wide list. */
+  container: matchrow / inline-size;
 }
 .board.live { background: rgba(229, 72, 77, 0.05); }
 .body {
   display: grid;
-  /* Equal 128px sides from 721px. The star shares the left track with the kickoff. */
+  /* Wide slot, container at least 640px. Equal 128px sides, star shares the left track with the kickoff. */
   grid-template-columns: 128px 1fr auto 1fr 128px;
   column-gap: 8px;
   align-items: center;
@@ -443,13 +445,15 @@ function tapStar() {
 .bone.aside { width: 72px; justify-self: end; }
 .skel .body { min-height: 60px; pointer-events: none; }
 
-@media (max-width: 720px) {
+/* Scoreboard when the row slot is at most 639px. At 640px and above the 128px grid stays. */
+@container matchrow (max-width: 639px) {
   .body,
   .has-star .body {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 8px;
     min-height: 0;
     align-items: stretch;
+    padding: 12px var(--card-pad);
   }
   .has-star .body { grid-template-columns: 16px minmax(0, 1fr); }
   .when,
@@ -508,6 +512,7 @@ function tapStar() {
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: left;
+    font-size: 14px;
   }
   .logo,
   .logo img {
@@ -525,90 +530,8 @@ function tapStar() {
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
-  .pts.dim { color: #8a99ad; }
-  .skel .body { min-height: 90px; }
+  .pts.dim,
+  .name.dim { color: #8a99ad; }
+  .skel .body { min-height: 107px; }
 }
-
-.board.carousel .body,
-.board.carousel.has-star .body {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 8px;
-  min-height: 0;
-  align-items: stretch;
-}
-.board.carousel.has-star .body { grid-template-columns: 16px minmax(0, 1fr); }
-.board.carousel .when,
-.board.carousel .mid,
-.board.carousel .aside { display: none; }
-.board.carousel .star { grid-column: 1; grid-row: 1; align-self: center; justify-self: center; }
-.board.carousel .side.home,
-.board.carousel .side.away { grid-column: 1 / -1; }
-.board.carousel .mob {
-  display: flex;
-  grid-column: 1 / -1;
-  grid-row: 1;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.board.carousel.has-star .mob { grid-column: 2; grid-row: 1; }
-.board.carousel .side.home { grid-row: 2; }
-.board.carousel .side.away { grid-row: 3; }
-.board.carousel .mmeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
-  color: #5c6d82;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-.board.carousel .mstatus {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 46%;
-}
-.board.carousel .mword {
-  color: #5c6d82;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.board.carousel .side {
-  grid-column: 1 / -1;
-  justify-content: flex-start;
-}
-.board.carousel .side.home { flex-direction: row; }
-.board.carousel .side .name,
-.board.carousel .side.home .name {
-  flex: 1 1 auto;
-  overflow: visible;
-  text-overflow: unset;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-.board.carousel .logo,
-.board.carousel .logo img {
-  width: 24px;
-  height: 24px;
-  flex-basis: 24px;
-}
-.board.carousel .pts {
-  display: block;
-  margin-left: auto;
-  flex: 0 0 auto;
-  color: #00205b;
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.board.carousel .pts.dim { color: #8a99ad; }
 </style>
