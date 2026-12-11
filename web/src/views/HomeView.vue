@@ -1266,9 +1266,10 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .mc-foot { font-size: 11.5px; line-height: 14px; font-weight: 500; padding-top: 4px; }
   .tabs { height: 44px; }
   .tabs button { height: 44px; padding: 0 12px; font-size: 12px; font-weight: 700; }
-  .sk-hero { height: 170px; min-height: 170px; border-radius: 16px; }
+  .sk-hero { height: 124px; min-height: 124px; border-radius: 16px; }
   .sk-stats { height: 84px; min-height: 84px; border-radius: 12px; }
-  .sk-matches { height: 161px; min-height: 161px; }
+  .sk-matches { height: 126px; min-height: 126px; }
+  .sk-tcard.skeleton { height: 433px; min-height: 433px; }
   .feed-cards { min-height: calc(118px + 16px); }
   .scorer-body, .scorer-empty { min-height: calc(5 * 56px); }
   .matches-card .block-empty { min-height: calc(118px + 16px); }
@@ -1350,6 +1351,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 @media (max-width: 360px) {
   .hero-state h1 { font-size: 30px; }
+  .sk-hero { height: 120px; min-height: 120px; }
   .hero-card .acts {
     display: flex;
     flex-wrap: nowrap;
@@ -1513,7 +1515,23 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 
 @media (max-width: 396px) {
-  .sk-matches { height: 180px; min-height: 180px; }
+  .sk-matches { height: 126px; min-height: 126px; }
+}
+
+@media (max-width: 375px) {
+  .sk-tcard.skeleton { height: 459px; min-height: 459px; }
+}
+
+@media (min-width: 721px) {
+  .sk-tcard.skeleton { height: 351px; min-height: 351px; }
+  .matches-card:has(.skel) {
+    height: 342px;
+    min-height: 342px;
+  }
+  .matches-card:has(.skel) .feed-list,
+  .matches-card:has(.skel) .feed-col {
+    min-height: 0;
+  }
 }
 
 @media (min-width: 720px) and (max-width: 720px) {
