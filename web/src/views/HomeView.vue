@@ -91,6 +91,23 @@ const liveKey = computed(() => overview.value.live.slice(0, 5).map((match) => ma
 const upcoming = computed(() => feedUpcoming(overview.value, chip.value, nextMatch.value?.id))
 const recent = computed(() => feedRecent(overview.value, chip.value))
 const wideMatches = computed(() => feedWide(upcoming.value, recent.value))
+const matchesCardEl = ref<HTMLElement | null>(null)
+const matchesCanStick = ref(false)
+let matchesStickObserver: ResizeObserver | null = null
+
+function syncMatchesStick() {
+  const card = matchesCardEl.value
+  const wideTall = window.matchMedia('(min-width: 1100px) and (min-height: 760px)').matches
+  if (!card || !wideTall) {
+    matchesCanStick.value = false
+    return
+  }
+  const header = document.querySelector('header.chrome')
+  const headerHeight = header?.getBoundingClientRect().height ?? 0
+  const room = window.innerHeight - headerHeight - 16
+  matchesCanStick.value = card.getBoundingClientRect().height <= room
+}
+
 const activeScorers = computed(() => scorerGroups.value.find((group) => group.tournamentId === scorerTab.value) || scorerGroups.value[0] || null)
 const heroStage = computed(() => {
   if (!nextMatch.value) return ''
@@ -243,12 +260,20 @@ onMounted(() => {
   refreshTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') void load(true)
   }, 60_000)
+  syncMatchesStick()
+  if (matchesCardEl.value) {
+    matchesStickObserver = new ResizeObserver(() => syncMatchesStick())
+    matchesStickObserver.observe(matchesCardEl.value)
+  }
+  window.addEventListener('resize', syncMatchesStick)
 })
 
 onUnmounted(() => {
   window.clearInterval(clockTimer)
   window.clearInterval(refreshTimer)
   client?.deactivate()
+  matchesStickObserver?.disconnect()
+  window.removeEventListener('resize', syncMatchesStick)
 })
 </script>
 
@@ -335,7 +360,7 @@ onUnmounted(() => {
         <h2>Матчи</h2>
         <RouterLink class="more-link" to="/calendar">Все игры</RouterLink>
       </div>
-      <div class="card matches-card">
+      <div ref="matchesCardEl" class="card matches-card" :class="{ stick: matchesCanStick }">
         <template v-if="!loaded">
           <div class="filters" aria-hidden="true">
             <div class="chips">
@@ -385,9 +410,8 @@ onUnmounted(() => {
             </ScrollFade>
           </div>
           <p v-if="!upcoming.length && !recent.length" class="block-empty">Матчей пока нет</p>
-          <div v-else class="feed-list feed-split">
+          <div v-else-if="upcoming.length" class="feed-list feed-split">
             <div class="feed-col">
-              <p v-if="!upcoming.length" class="block-empty">Нет ближайших игр</p>
               <MatchBoardRow
                 v-for="match in upcoming"
                 :key="match.id"
@@ -442,7 +466,7 @@ onUnmounted(() => {
               </MatchBoardRow>
             </div>
           </div>
-          <div v-if="upcoming.length || recent.length" class="feed-list feed-single">
+          <div v-if="upcoming.length || recent.length" class="feed-list feed-single" :class="{ 'upcoming-empty': !upcoming.length }">
             <p v-if="!upcoming.length" class="feed-note">Ближайших игр нет</p>
             <MatchBoardRow
               v-for="match in wideMatches"
@@ -1082,7 +1106,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 .srow .g { font-weight: 800; font-size: 1.25rem; color: var(--navy); text-align: right; line-height: 1; }
 .srow .g small { display: block; font-size: 0.75rem; font-weight: 600; color: var(--muted); margin-top: 3px; }
 .sk-hero { height: 253px; min-height: 253px; border-radius: 22px; }
-.sk-stats { height: 127px; min-height: 127px; }
+.sk-stats { height: 128px; min-height: 128px; }
 .sk-matches { height: 118px; min-height: 118px; border-radius: 14px; }
 .sk-tcard.skeleton, .sk-scorers.skeleton {
   min-height: 0;
@@ -1114,6 +1138,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   max-height: none;
   min-height: calc(3 * 115px);
 }
+.matches-card :deep(.skel .body) { min-height: 135px; }
 @media (max-width: 720px) {
   .hero-state, .hero-match, .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1fr; padding: 1.25rem; }
   .hero-card { min-height: 446px; }
@@ -1325,8 +1350,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .tabs { height: 44px; }
   .tabs button { height: 44px; padding: 0 12px; font-size: 12px; font-weight: 700; }
   .sk-hero { height: 170px; min-height: 170px; border-radius: 16px; }
-  .sk-stats { height: 58px; min-height: 58px; border-radius: 12px; }
-  .sk-matches { height: 118px; min-height: 118px; }
+  .sk-stats { height: 84px; min-height: 84px; border-radius: 12px; }
+  .sk-matches { height: 161px; min-height: 161px; }
   .feed-cards { min-height: calc(118px + 16px); }
   .scorer-body, .scorer-empty { min-height: calc(5 * 56px); }
   .matches-card .block-empty { min-height: calc(118px + 16px); }
@@ -1471,7 +1496,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   padding-left: var(--card-pad);
   scroll-padding-inline: var(--card-pad);
 }
-.home-v2 .home-feed .mc { padding: 12px; }
+.home-v2 .home-feed .mc { padding-block: 12px; padding-inline: 0; }
 .home-v2 .block-error {
   padding: var(--card-pad);
   height: auto;
@@ -1479,6 +1504,13 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   min-height: 0;
 }
 .feed-list.feed-single { display: none; }
+@media (min-width: 721px) and (max-width: 1099px) {
+  .feed-list.feed-single.upcoming-empty {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+}
 .feed-note {
   margin: 0;
   background: #f4f7fb;
@@ -1555,6 +1587,26 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
     display: flex;
     flex-direction: column;
     min-height: 0;
+  }
+  .sk-stats { height: 143px; min-height: 143px; }
+}
+
+@media (max-width: 396px) {
+  .sk-matches { height: 180px; min-height: 180px; }
+}
+
+@media (min-width: 720px) and (max-width: 720px) {
+  .sk-stats { height: 98px; min-height: 98px; }
+}
+
+@media (min-width: 1100px) and (min-height: 760px) {
+  .home-main > .matches-block:has(.matches-card.stick) {
+    align-self: stretch;
+  }
+  .matches-card.stick {
+    position: sticky;
+    top: calc(var(--chrome-h) + 16px);
+    align-self: start;
   }
 }
 </style>
