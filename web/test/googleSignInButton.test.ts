@@ -20,6 +20,14 @@ const registerButton = {
   shape: 'rectangular',
 }
 
+test('register centers the Google host and login keeps the shared full-width host', () => {
+  assert.match(registerSrc, /class="register-google"/)
+  assert.match(registerSrc, /\.register-google :deep\(\.google-host\) \{ display: flex; justify-content: center; \}/)
+  assert.doesNotMatch(loginSrc, /register-google|justify-content:\s*center/)
+  assert.doesNotMatch(buttonSrc, /justify-content:\s*center/)
+  assert.match(buttonSrc, /\.google-host \{ min-height: 44px; width: 100%; \}/)
+})
+
 test('login renders the native button and the homemade one is gone', () => {
   assert.match(loginSrc, /<GoogleSignInButton @success="onGoogle"/)
   assert.doesNotMatch(loginSrc, /labeled/)
