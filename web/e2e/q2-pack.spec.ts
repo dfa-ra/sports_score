@@ -532,8 +532,8 @@ test('login copy, field errors, and the phone plate', async ({ page }) => {
   releaseLogin()
   await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeEnabled()
 
-  await page.getByRole('button', { name: 'Войти через Google' }).click()
-  await expect(page.getByText('Не удалось загрузить вход через Google.')).toBeVisible()
+  await expect(page.locator('.google-line')).toHaveCount(0)
+  await expect(page.locator('.google-host.ghost')).toHaveCount(0)
   await expect(page.locator('label.field', { hasText: 'Пароль' })).not.toContainText('Не удалось загрузить вход через Google.')
 
   await page.setViewportSize({ width: 375, height: 812 })

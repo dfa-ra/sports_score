@@ -118,7 +118,7 @@ onMounted(() => {
           <p v-if="networkError" class="net-error">{{ networkError }}</p>
         </form>
         <p class="or"><span>или</span></p>
-        <GoogleSignInButton labeled @success="onGoogle" @error="googleError = $event" />
+        <GoogleSignInButton @success="onGoogle" @error="googleError = $event" />
         <p v-if="googleError" class="net-error">{{ googleError }}</p>
         <p class="create">Нет аккаунта? <RouterLink to="/register">Создать</RouterLink></p>
       </div>
