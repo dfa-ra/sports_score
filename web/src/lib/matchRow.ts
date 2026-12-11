@@ -1,6 +1,6 @@
 import { isForfeit } from './forfeit.ts'
 import { periodLabel } from './format.ts'
-import { listPenaltyLine, matchInstant, matchOutcome, type MatchDateSource } from './match.ts'
+import { listPenaltyLine, matchInstant, matchOutcome, penaltyPair, type MatchDateSource } from './match.ts'
 import { moscowClock, moscowDayMonth } from './moscowTime.ts'
 
 export { MATCH_ROW_SCOREBOARD_MAX_PX } from './matchRowBreakpoint.ts'
@@ -80,6 +80,11 @@ export type MatchRowModel = {
   result: '' | 'В' | 'Н' | 'П'
   resultKind: '' | 'win' | 'draw' | 'loss'
   penalty: string
+  /** Shootout goals for this side. Empty when the match was not decided on penalties. */
+  penaltyHome: number | null
+  penaltyAway: number | null
+  /** Accessible name when a shootout decided the match. Otherwise the row text stands. */
+  ariaLabel: string
   live: boolean
   postponed: boolean
   forfeit: boolean
@@ -198,11 +203,17 @@ export function presentMatchRow(
 
   const homeNum = Number(source.homeScore ?? 0)
   const awayNum = Number(source.awayScore ?? 0)
+  const shootout = finished ? penaltyPair(source) : null
   let homeDim = false
   let awayDim = false
-  if (!live && !paused && !dashed && (finished || forfeit) && homeNum !== awayNum) {
-    homeDim = homeNum < awayNum
-    awayDim = awayNum < homeNum
+  if (!live && !paused && !dashed && (finished || forfeit)) {
+    if (homeNum !== awayNum) {
+      homeDim = homeNum < awayNum
+      awayDim = awayNum < homeNum
+    } else if (shootout && shootout.home !== shootout.away) {
+      homeDim = shootout.home < shootout.away
+      awayDim = shootout.away < shootout.home
+    }
   }
 
   const homeName = clean(options.homeName) || clean(source.homeTeamName) || 'Команда'
@@ -284,6 +295,11 @@ export function presentMatchRow(
     result,
     resultKind,
     penalty: listPenaltyLine(source),
+    penaltyHome: shootout ? shootout.home : null,
+    penaltyAway: shootout ? shootout.away : null,
+    ariaLabel: shootout
+      ? `${homeName} — ${awayName}, ${homeNum}:${awayNum}, пенальти ${shootout.home}:${shootout.away}`
+      : '',
     live,
     postponed,
     forfeit,

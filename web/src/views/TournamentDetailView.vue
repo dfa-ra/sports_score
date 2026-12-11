@@ -747,7 +747,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
         <StatusBadge :status="team.status" />
       </div>
     </div>
-    <div v-else-if="tab === 'matches'" class="panel stack" role="tabpanel">
+    <div v-else-if="tab === 'matches'" class="panel stack matches" role="tabpanel">
       <h2>Матчи</h2>
       <p v-if="!matchesComplete" class="side-note">Показаны не все матчи</p>
       <EmptyState v-if="!matches.length" title="Матчей нет" />
@@ -1140,5 +1140,10 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   gap: 0.45rem;
   align-items: center;
   color: var(--text-strong);
+}
+/* The panel pad is the inset. The row's own horizontal pad would stack on it. */
+.matches :deep(.board .body) {
+  padding-left: 0;
+  padding-right: 0;
 }
 </style>

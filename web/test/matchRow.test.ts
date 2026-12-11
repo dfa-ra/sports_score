@@ -55,6 +55,31 @@ test('a draw keeps both sides at full strength', () => {
   const rowModel = presentMatchRow(match({ homeScore: 1, awayScore: 1 }))
   assert.equal(rowModel.homeDim, false)
   assert.equal(rowModel.awayDim, false)
+  assert.equal(rowModel.penaltyHome, null)
+  assert.equal(rowModel.penaltyAway, null)
+  assert.equal(rowModel.ariaLabel, '')
+})
+
+test('a shootout mutes the loser and names the penalties', () => {
+  const rowModel = presentMatchRow(match({
+    homeTeamName: 'QA Толян Рег T1',
+    awayTeamName: 'QA Толян Рег T4',
+    homeScore: 1,
+    awayScore: 1,
+    penaltyHome: 4,
+    penaltyAway: 5,
+  }))
+  assert.equal(rowModel.homeScore, '1')
+  assert.equal(rowModel.awayScore, '1')
+  assert.equal(rowModel.homeDim, true)
+  assert.equal(rowModel.awayDim, false)
+  assert.equal(rowModel.penaltyHome, 4)
+  assert.equal(rowModel.penaltyAway, 5)
+  assert.equal(rowModel.penalty, 'пен.\u00A04:5')
+  assert.equal(rowModel.ariaLabel, 'QA Толян Рег T1 — QA Толян Рег T4, 1:1, пенальти 4:5')
+  const reversed = presentMatchRow(match({ homeScore: 1, awayScore: 1, penaltyHome: 5, penaltyAway: 4 }))
+  assert.equal(reversed.homeDim, false)
+  assert.equal(reversed.awayDim, true)
 })
 
 test('live keeps both sides full strength and says LIVE until the api sends a minute', () => {
@@ -203,8 +228,15 @@ test('scoreboard follows one container threshold of 719px and a wider slot keeps
   assert.match(scoreboard, /text-overflow:\s*unset/)
   assert.match(scoreboard, /#8a99ad/)
   assert.match(scoreboard, /padding:\s*12px var\(--card-pad\)/)
-  assert.match(scoreboard, /\.skel \.body \{[^}]*min-height:\s*108px/)
-  assert.match(scoreboard, /\.skel \.body \{[^}]*height:\s*108px/)
+  assert.match(scoreboard, /\.tail \{[^}]*gap:\s*6px/)
+  assert.match(scoreboard, /\.pen \{[^}]*font-size:\s*12px/)
+  assert.match(scoreboard, /\.pen \{[^}]*font-weight:\s*700/)
+  assert.match(scoreboard, /\.pen \{[^}]*color:\s*#5c6d82/)
+  assert.match(scoreboard, /\.pen\.dim,\s*\.pts\.dim,\s*\.name\.dim \{ color: #8a99ad; \}/)
+  assert.match(scoreboard, /\.skel \.when \{[^}]*font-size:\s*12px/)
+  assert.match(scoreboard, /\.skel \.body \{[^}]*height:\s*auto/)
+  assert.doesNotMatch(scoreboard, /min-height:\s*108px/)
+  assert.doesNotMatch(scoreboard, /height:\s*108px/)
   assert.match(scoreboard, /\.has-star \.mob \{ padding-left: 24px; \}/)
   assert.doesNotMatch(scoreboard, /grid-template-columns:\s*128px 1fr auto 1fr 128px/)
   assert.doesNotMatch(scoreboard, /16px 64px/)
@@ -213,6 +245,18 @@ test('scoreboard follows one container threshold of 719px and a wider slot keeps
   assert.match(wide, /\.star\s*\{[^}]*position:\s*absolute/)
   assert.match(wide, /\.when\s*\{[^}]*grid-column:\s*1/)
   assert.match(wide, /\.skel \.body \{[^}]*height:\s*60px/)
+  assert.match(wide, /<small v-if="model\.penalty" class="pens">/)
+  assert.match(wide, /\.pen \{ display: none; \}/)
+  assert.match(row, /:aria-label="model\.ariaLabel \|\| undefined"/)
+  assert.match(row, /class="pen"/)
+  assert.doesNotMatch(row, /:global\(\.panel\)/)
+  assert.match(tournament, /class="panel stack matches"/)
+  assert.match(tournament, /\.matches :deep\(\.board \.body\) \{\s*padding-left: 0;\s*padding-right: 0;\s*\}/)
+  const running = home.slice(home.indexOf('class="skeleton sk-tcard"'), home.indexOf('Турниры не загрузились'))
+  assert.equal(running.match(/<MatchBoardRow skeleton \/>/g)?.length, 1)
+  assert.match(running, /Сезон 2026/)
+  assert.match(running, /Группы \+ плей-офф/)
+  assert.match(running, /2 команды/)
   assert.match(wide, /\.board\.skel,\s*\.skel \.body \{ width: 100%; \}/)
   assert.doesNotMatch(home, /min-height:\s*107px/)
   const firstBody = row.indexOf('class="body"')

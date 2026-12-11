@@ -86,7 +86,12 @@ function tapStar() {
       :aria-label="starred ? 'Убрать из избранного' : 'В избранное'"
       @click.stop="tapStar"
     >★</button>
-    <component :is="href ? RouterLink : 'div'" class="body" v-bind="href ? { to: href } : {}">
+    <component
+      :is="href ? RouterLink : 'div'"
+      class="body"
+      :aria-label="model.ariaLabel || undefined"
+      v-bind="href ? { to: href } : {}"
+    >
       <span class="when">
         <b v-if="model.dateLabel" class="date">{{ model.dateLabel }}</b>
         <span v-if="model.timeLabel" class="time">{{ model.timeLabel }}</span>
@@ -104,7 +109,10 @@ function tapStar() {
           <span v-else class="letters">{{ model.homeInitials }}</span>
         </span>
         <span class="name" :class="{ dim: model.homeDim }" :title="model.homeName">{{ model.homeName }}</span>
-        <b class="pts" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</b>
+        <span class="tail">
+          <span v-if="model.penaltyHome != null" class="pen" :class="{ dim: model.homeDim }">({{ model.penaltyHome }})</span>
+          <b class="pts" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</b>
+        </span>
       </span>
       <span class="mid" :class="{ dim: model.dashed }">
         <span class="line">
@@ -137,7 +145,10 @@ function tapStar() {
           <span v-else class="letters">{{ model.awayInitials }}</span>
         </span>
         <span class="name" :class="{ dim: model.awayDim }" :title="model.awayName">{{ model.awayName }}</span>
-        <b class="pts" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</b>
+        <span class="tail">
+          <span v-if="model.penaltyAway != null" class="pen" :class="{ dim: model.awayDim }">({{ model.penaltyAway }})</span>
+          <b class="pts" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</b>
+        </span>
       </span>
       <span class="aside">
         <span v-if="model.showBadge" class="tbadge" :title="model.badge">{{ model.badge }}</span>
@@ -342,6 +353,8 @@ function tapStar() {
   line-height: 1.2;
   color: #5c6d82;
 }
+.tail { display: contents; }
+.pen { display: none; }
 .pts { display: none; }
 .aside {
   display: flex;
@@ -532,9 +545,24 @@ function tapStar() {
     height: 24px;
     flex-basis: 24px;
   }
+  .tail {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+  .pen {
+    display: block;
+    color: #5c6d82;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
   .pts {
     display: block;
-    margin-left: auto;
+    margin-left: 0;
     flex: 0 0 auto;
     color: #00205b;
     font-size: 20px;
@@ -542,16 +570,39 @@ function tapStar() {
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
+  .pen.dim,
   .pts.dim,
   .name.dim { color: #8a99ad; }
-  .skel .when { display: block; width: 46%; height: 12px; }
+  /* The top bone tracks the status line: 12px type on the page line-height. */
+  .skel .when {
+    display: grid;
+    align-items: center;
+    width: 46%;
+    height: auto;
+    font-size: 12px;
+    line-height: inherit;
+    color: transparent;
+    background: none;
+  }
+  .skel .when::before {
+    content: "\00a0";
+    grid-area: 1 / 1;
+  }
+  .skel .when::after {
+    content: "";
+    grid-area: 1 / 1;
+    height: 12px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #e8eef5 25%, #f7f9fb 50%, #e8eef5 75%);
+    background-size: 200% 100%;
+  }
   .skel .bone.score,
   .skel .aside { display: none; }
   .skel .bone.side { width: 100%; height: 24px; }
   .skel .body {
-    /* Real scoreboard body is 108px. The row border adds the last pixel. */
-    min-height: 108px;
-    height: 108px;
+    min-height: 0;
+    height: auto;
   }
 }
+
 </style>

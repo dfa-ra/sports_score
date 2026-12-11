@@ -499,9 +499,9 @@ onUnmounted(() => {
               <span class="st ok">Идёт</span>
             </div>
             <div class="tc-meta">
-              <span>Сезон</span>
-              <span>Лига</span>
-              <span>8 команд</span>
+              <span>Сезон 2026</span>
+              <span>Группы + плей-офф</span>
+              <span>2 команды</span>
             </div>
             <div class="prog"><i style="width: 40%" /></div>
             <div class="tc-prog">
@@ -514,7 +514,6 @@ onUnmounted(() => {
             </div>
           </div>
           <div class="tc-label">Последний и ближайший матчи</div>
-          <MatchBoardRow skeleton />
           <MatchBoardRow skeleton />
         </article>
       </div>
