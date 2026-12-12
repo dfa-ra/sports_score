@@ -205,7 +205,7 @@ test('chip and tab labels are not clipped at 375, 719, and 1440', async ({ page 
     await page.setViewportSize({ width, height: width === 375 ? 1500 : 1100 })
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Матчи' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Бомбардиры по турнирам' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Бомбардиры', exact: true })).toBeVisible()
     const labels = await assertTextFits(page, '.chips .chip-label, .tabs .tab-label')
     const long = labels.find((item) => item.full === longTab)
     expect(long, 'long scorer tab').toBeTruthy()

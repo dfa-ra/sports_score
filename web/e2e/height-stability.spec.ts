@@ -273,18 +273,23 @@ test('home skeletons match the loaded blocks', async ({ page }) => {
         cards,
       }
     })
-    if (width <= 720) {
-      expect(loading.matchSk).toBeGreaterThanOrEqual(117)
-      expect(loading.matchSk).toBeLessThanOrEqual(119)
-      expect(loaded.mc).toBeGreaterThanOrEqual(117)
-      expect(loaded.mc).toBeLessThanOrEqual(119)
+    if (width <= 396) {
+      expect(loading.matchSk).toBeGreaterThanOrEqual(179)
+      expect(loading.matchSk).toBeLessThanOrEqual(181)
+      expect(loaded.mc).toBeGreaterThanOrEqual(179)
+      expect(loaded.mc).toBeLessThanOrEqual(181)
+    } else if (width <= 720) {
+      expect(loading.matchSk).toBeGreaterThanOrEqual(160)
+      expect(loading.matchSk).toBeLessThanOrEqual(162)
+      expect(loaded.mc).toBeGreaterThanOrEqual(160)
+      expect(loaded.mc).toBeLessThanOrEqual(162)
     } else {
       expectStable(loading.matches, loaded.matches, `home matches rows ${width}`)
       expect(loaded.mrow).toBeGreaterThan(80)
     }
     expect(loading.cards).toHaveLength(4)
     if (width <= 960) expect(loading.cols).toBe(1)
-    if (width >= 1440) expect(loading.cols).toBe(2)
+    if (width >= 1440) expect(loading.cols).toBe(1)
     expect(loading.srow).toBeGreaterThanOrEqual(55)
     expect(loading.srow).toBeLessThanOrEqual(57)
     expect(loaded.row).toBeGreaterThanOrEqual(55)

@@ -321,6 +321,12 @@ export function feedRecent(overview: HomeOverview, tournamentId: string | null) 
     .slice(0, 3)
 }
 
+/** Desktop matches column: upcoming first, then recent, three rows in total. */
+export function feedWide(upcomingRows: HomeMatch[], recentRows: HomeMatch[]) {
+  if (!upcomingRows.length) return recentRows.slice(0, 3)
+  return [...upcomingRows, ...recentRows].slice(0, 3)
+}
+
 export function ruDayMonth(value?: string | null) {
   const parts = civilDateParts(value)
   if (!parts) return ''

@@ -1,27 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import ForfeitName from './ForfeitName.vue'
-import ScorePop from './ScorePop.vue'
-import TeamCrest from './TeamCrest.vue'
+import { presentMatchRow, type MatchRowSource } from '../lib/matchRow'
 import { useFavorites } from '../stores/favorites'
 
 const props = withDefaults(defineProps<{
   to?: string
-  match?: any
+  match?: MatchRowSource | null
   homeName?: string
   awayName?: string
   homeLogo?: string | null
   awayLogo?: string | null
-  homeScore?: string
-  awayScore?: string
-  scoreDim?: boolean
-  popScore?: boolean
-  penalty?: string
-  homeWeight?: string
-  awayWeight?: string
   showStar?: boolean
-  tone?: string
+  showBadge?: boolean
+  showResult?: boolean
+  highlightTeamId?: string | null
+  timeOnly?: boolean
+  carousel?: boolean
   skeleton?: boolean
 }>(), {
   to: '',
@@ -30,89 +25,165 @@ const props = withDefaults(defineProps<{
   awayName: '',
   homeLogo: null,
   awayLogo: null,
-  homeScore: '',
-  awayScore: '',
-  scoreDim: false,
-  popScore: false,
-  penalty: '',
-  homeWeight: '',
-  awayWeight: '',
   showStar: false,
-  tone: '',
+  showBadge: false,
+  showResult: false,
+  highlightTeamId: null,
+  timeOnly: false,
+  carousel: false,
   skeleton: false,
 })
 
 const fav = useFavorites()
-const starTap = ref(0)
+const homeBroken = ref(false)
+const awayBroken = ref(false)
+
+const model = computed(() => presentMatchRow(props.match, {
+  homeName: props.homeName,
+  awayName: props.awayName,
+  homeLogo: props.homeLogo,
+  awayLogo: props.awayLogo,
+  showBadge: props.showBadge,
+  showResult: props.showResult,
+  highlightTeamId: props.highlightTeamId,
+  timeOnly: props.timeOnly,
+}))
+
+const href = computed(() => {
+  if (props.to) return props.to
+  if (props.match?.id) return `/matches/${props.match.id}`
+  return ''
+})
+
+const starred = computed(() => fav.hasMatch(props.match?.id))
 
 function tapStar() {
   if (!props.match?.id) return
   fav.toggleMatch(props.match.id)
-  starTap.value += 1
 }
 </script>
 
 <template>
-  <div v-if="skeleton" class="board skel" aria-hidden="true">
+  <div v-if="skeleton" class="board skel" :class="{ carousel }" aria-hidden="true">
     <div class="body">
       <span class="bone when"></span>
-      <span class="bone home"></span>
+      <span class="bone side"></span>
       <span class="bone score"></span>
-      <span class="bone away"></span>
-      <span class="bone status"></span>
+      <span class="bone side"></span>
+      <span class="bone aside"></span>
     </div>
   </div>
-  <div v-else class="board" :class="[tone, { 'has-star': showStar }]">
+  <div
+    v-else
+    class="board"
+    :class="{ 'has-star': showStar, live: model.live, carousel }"
+  >
     <button
       v-if="showStar"
       class="star"
       type="button"
-      :class="{ on: fav.hasMatch(match?.id) }"
-      :aria-label="fav.hasMatch(match?.id) ? 'Убрать из избранного' : 'В избранное'"
+      :class="{ on: starred }"
+      :aria-label="starred ? 'Убрать из избранного' : 'В избранное'"
       @click.stop="tapStar"
-    ><span class="star-glyph" :key="starTap" :class="{ 'star-tap': starTap }">★</span></button>
-    <component :is="to ? RouterLink : 'div'" class="body" v-bind="to ? { to } : {}">
+    >★</button>
+    <component
+      :is="href ? RouterLink : 'div'"
+      class="body"
+      :aria-label="model.ariaLabel || undefined"
+      v-bind="href ? { to: href } : {}"
+    >
       <span class="when">
-        <slot name="when" />
+        <b v-if="model.dateLabel" class="date">{{ model.dateLabel }}</b>
+        <span v-if="model.timeLabel" class="time">{{ model.timeLabel }}</span>
       </span>
-      <span class="side home" :class="homeWeight">
-        <ForfeitName :match="match" side="home" :name="homeName" align="end" text-class="n" />
+      <span class="side home">
         <span class="logo">
-          <TeamCrest :src="homeLogo" :name="homeName" :size="40" />
+          <img
+            v-if="model.homeLogo && !homeBroken"
+            :src="model.homeLogo"
+            alt=""
+            width="28"
+            height="28"
+            @error="homeBroken = true"
+          />
+          <span v-else class="letters">{{ model.homeInitials }}</span>
+        </span>
+        <span class="name" :class="{ dim: model.homeDim }" :title="model.homeName">{{ model.homeName }}</span>
+        <span class="tail">
+          <span v-if="model.penaltyHome != null" class="pen" :class="{ dim: model.homeDim }">({{ model.penaltyHome }})</span>
+          <b class="pts" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</b>
         </span>
       </span>
-      <span class="sc" :class="{ dim: scoreDim }">
+      <span class="mid" :class="{ dim: model.dashed }">
         <span class="line">
           <span class="gh">
             <span class="fit">
-              <span class="num">
-                <ScorePop v-if="popScore && !scoreDim" :value="homeScore" />
-                <template v-else>{{ homeScore }}</template>
-              </span>
-              <span class="ghost" aria-hidden="true">{{ awayScore }}</span>
+              <span class="num" :class="{ dim: model.homeDim || model.dashed }">{{ model.homeScore }}</span>
+              <span class="ghost" aria-hidden="true">{{ model.awayScore }}</span>
             </span>
           </span>
           <span class="sep">:</span>
           <span class="ga">
             <span class="fit">
-              <span class="num">
-                <ScorePop v-if="popScore && !scoreDim" :value="awayScore" />
-                <template v-else>{{ awayScore }}</template>
-              </span>
-              <span class="ghost" aria-hidden="true">{{ homeScore }}</span>
+              <span class="num" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</span>
+              <span class="ghost" aria-hidden="true">{{ model.homeScore }}</span>
             </span>
           </span>
         </span>
-        <small v-if="penalty" class="pens">{{ penalty }}</small>
+        <small v-if="model.penalty" class="pens">{{ model.penalty }}</small>
       </span>
-      <span class="side away" :class="awayWeight">
+      <span class="side away">
         <span class="logo">
-          <TeamCrest :src="awayLogo" :name="awayName" :size="40" />
+          <img
+            v-if="model.awayLogo && !awayBroken"
+            :src="model.awayLogo"
+            alt=""
+            width="28"
+            height="28"
+            @error="awayBroken = true"
+          />
+          <span v-else class="letters">{{ model.awayInitials }}</span>
         </span>
-        <ForfeitName :match="match" side="away" :name="awayName" text-class="n" />
+        <span class="name" :class="{ dim: model.awayDim }" :title="model.awayName">{{ model.awayName }}</span>
+        <span class="tail">
+          <span v-if="model.penaltyAway != null" class="pen" :class="{ dim: model.awayDim }">({{ model.penaltyAway }})</span>
+          <b class="pts" :class="{ dim: model.awayDim || model.dashed }">{{ model.awayScore }}</b>
+        </span>
       </span>
-      <span class="status">
-        <slot name="status" />
+      <span class="aside">
+        <span v-if="model.showBadge" class="tbadge" :title="model.badge">{{ model.badge }}</span>
+        <span class="aside-line">
+          <i v-if="model.result" class="mark" :class="model.resultKind">{{ model.result }}</i>
+          <span v-if="model.asideText" class="aside-text">{{ model.asideText }}</span>
+          <span
+            v-if="model.chip"
+            class="chip"
+            :class="model.chip.kind"
+            :aria-label="model.chip.label"
+          >
+            <i v-if="model.chip.kind === 'live'" class="dot" aria-hidden="true"></i>
+            {{ model.chip.text }}
+          </span>
+        </span>
+      </span>
+      <span class="mob">
+        <span class="mmeta">
+          <span v-if="model.showBadge" class="tbadge" :title="model.badge">{{ model.badge }}</span>
+          <span v-if="model.mobileMeta" class="mwhen">{{ model.mobileMeta }}</span>
+        </span>
+        <span class="mstatus">
+          <i v-if="model.result" class="mark" :class="model.resultKind">{{ model.result }}</i>
+          <span
+            v-if="model.chip"
+            class="chip"
+            :class="model.chip.kind"
+            :aria-label="model.chip.label"
+          >
+            <i v-if="model.chip.kind === 'live'" class="dot" aria-hidden="true"></i>
+            {{ model.chip.text }}
+          </span>
+          <span v-else-if="model.mobileStatus" class="mword">{{ model.mobileStatus }}</span>
+        </span>
       </span>
     </component>
   </div>
@@ -121,161 +192,134 @@ function tapStar() {
 <style scoped>
 .board {
   position: relative;
-  container: matchboard / inline-size;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   background: #fff;
   border-top: 1px solid var(--line);
   color: inherit;
+  /* The row measures the list slot it sits in: a home column, a running card, a carousel card, or a wide list. */
+  container: matchrow / inline-size;
 }
-.board.live { box-shadow: inset 3px 0 0 var(--status-live); background: #fff7f5; }
-.board.paused { box-shadow: inset 3px 0 0 var(--status-warn); background: #fffaf1; }
-.board.cancelled { color: var(--muted); }
-.star {
-  position: absolute;
-  z-index: 1;
-  left: 20px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: #c5ced8;
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-.star.on { color: var(--ice); }
+.board.live { background: rgba(229, 72, 77, 0.05); }
 .body {
   display: grid;
-  grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) auto minmax(40px, 1fr) minmax(0, 120px);
-  grid-template-areas: "when home score away status";
+  /* Wide slot, wider than the scoreboard threshold. Equal 128px sides. The star overlays the left track. */
+  grid-template-columns: 128px 1fr auto 1fr 128px;
+  column-gap: 8px;
   align-items: center;
   box-sizing: border-box;
-  min-height: 96px;
-  padding: 0 20px;
+  min-height: 60px;
+  padding: 12px var(--card-pad);
   color: inherit;
   text-decoration: none;
   min-width: 0;
 }
-.body:hover { color: inherit; }
-.when { grid-area: when; }
-.home { grid-area: home; }
-.sc { grid-area: score; }
-.away { grid-area: away; }
-.status { grid-area: status; }
+.body:hover { background: #f5f8fc; color: inherit; }
+.body:focus-visible {
+  outline: 2px solid #4cb4e5;
+  outline-offset: -2px;
+}
+.star {
+  position: absolute;
+  z-index: 1;
+  left: var(--card-pad);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #c5ced8;
+  font-size: 14px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.star.on { color: #4cb4e5; }
 .when {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   justify-content: center;
-  gap: 0.12rem;
   min-width: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
 }
 .has-star .when { padding-left: 22px; }
-.when :deep(b) { color: var(--navy); font-weight: 800; }
-.when :deep(.tb),
-.when :deep(p) {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.side.home { grid-column: 2; grid-row: 1; }
+.mid { grid-column: 3; grid-row: 1; }
+.side.away { grid-column: 4; grid-row: 1; }
+.aside { grid-column: 5; grid-row: 1; }
+.date {
+  color: #00205b;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.time {
+  color: #5c6d82;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .side {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  overflow: hidden;
-  color: var(--ink);
-  font-weight: 700;
 }
-.side.home { justify-content: flex-end; text-align: right; }
-.side.away { justify-content: flex-start; text-align: left; padding-right: 8px; }
-.side.win { font-weight: 800; }
-.side.win :deep(.name-text) { font-weight: 800; }
-.side.lose { color: var(--muted); font-weight: 600; }
-.side.lose :deep(.name-text) { color: var(--muted); font-weight: 600; }
-.side.own :deep(.name-text) { font-weight: 800; color: var(--navy); }
-.side :deep(.name-stack) {
-  flex: 0 1 auto;
+.side.home { flex-direction: row-reverse; justify-content: flex-start; }
+.side.home .name { text-align: right; }
+.name {
   min-width: 0;
-  max-width: 100%;
-}
-.side :deep(.name-stack > .name-text) {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  min-width: 0;
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: normal;
-  word-break: keep-all;
-  overflow-wrap: normal;
-  hyphens: none;
-  -webkit-hyphens: none;
-  font-size: 1rem;
-  line-height: 1.25;
+  white-space: nowrap;
+  color: #00205b;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
 }
+.name.dim { color: #8a99ad; }
 .logo {
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   border-radius: 50%;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background: var(--accent-soft, #eef3f8);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  background: rgba(76, 180, 229, 0.16);
 }
-.logo :deep(img.team-crest) {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
+.logo img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
 }
-.logo :deep(.team-crest--fallback) {
-  width: 40px !important;
-  height: 40px !important;
-  min-width: 40px;
-  min-height: 40px;
-  border-radius: 50%;
-  background: transparent;
-  box-shadow: none;
-}
-.sc {
-  justify-self: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  width: max-content;
-  max-width: 100%;
-  min-width: 0;
-  margin-inline: 14px;
-  padding: 0;
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: clamp(2.1rem, 5vw, 3.1rem);
+.letters {
+  color: #00205b;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: -0.04em;
   line-height: 1;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
-.sc.dim { color: #9aa6bd; font-weight: 600; }
+.mid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  justify-self: center;
+  gap: 0 1px;
+  color: #00205b;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .line {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -299,35 +343,109 @@ function tapStar() {
   user-select: none;
 }
 .sep { text-align: center; }
+.mid .num.dim,
+.mid.dim { color: #8a99ad; }
 .pens {
-  display: block;
-  width: 100%;
+  flex: 1 0 100%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #5c6d82;
+}
+.tail { display: contents; }
+.pen { display: none; }
+.pts { display: none; }
+.aside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 128px;
+  max-width: 128px;
+  justify-self: end;
   min-width: 0;
+}
+.aside-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
   max-width: 100%;
-  align-self: stretch;
-  margin-top: 4px;
+  min-width: 0;
+}
+.aside-text {
+  color: #5c6d82;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: right;
+}
+.tbadge {
+  display: inline-block;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: center;
-  font-size: 12px;
-  letter-spacing: normal;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(76, 180, 229, 0.16);
+  color: #00205b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  font-style: normal;
 }
-.status {
-  display: flex;
-  justify-content: flex-end;
+.chip {
+  display: inline-flex;
   align-items: center;
-  justify-self: end;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
+  gap: 4px;
+  max-width: 100%;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.4;
+  font-style: normal;
+  white-space: nowrap;
 }
-.status :deep(*) {
-  min-width: 0;
+.chip.live {
+  background: rgba(229, 72, 77, 0.12);
+  color: #e5484d;
 }
+.chip .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e5484d;
+  flex: 0 0 auto;
+}
+.chip.postponed {
+  background: #fcf0d6;
+  color: #85560a;
+}
+.chip.forfeit {
+  background: #e5484d;
+  color: #fff;
+}
+.mark {
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: normal;
+  flex: 0 0 auto;
+}
+.mark.win { background: #1b8a4a; }
+.mark.draw { background: #c47b00; }
+.mark.loss { background: #e5484d; }
+.mob { display: none; }
 .bone {
   display: block;
   height: 12px;
@@ -335,123 +453,156 @@ function tapStar() {
   background: linear-gradient(90deg, #e8eef5 25%, #f7f9fb 50%, #e8eef5 75%);
   background-size: 200% 100%;
 }
-.bone.when { width: 72px; }
-.bone.home { width: 70%; justify-self: end; }
-.bone.away { width: 70%; }
-.bone.score { width: 72px; justify-self: center; }
-.bone.status { width: 64px; justify-self: end; }
-.skel .body { pointer-events: none; }
-
-/* Wide enough for a two-word line beside the logo. Side columns stay equal, so the colon stays centered. */
-@container matchboard (min-width: 940px) {
-  .body {
-    grid-template-columns: minmax(0, 120px) minmax(280px, 1fr) auto minmax(280px, 1fr) minmax(0, 120px);
-  }
+.bone.when { width: 48px; }
+.bone.side { width: 70%; }
+.bone.side:nth-child(2) { justify-self: end; }
+.bone.score { width: 48px; justify-self: center; }
+.bone.aside { width: 72px; justify-self: end; }
+.board.skel,
+.skel .body { width: 100%; }
+.skel .body {
+  min-height: 60px;
+  height: 60px;
+  pointer-events: none;
 }
 
-/* A card just over 640px still has the 120px columns and a two-digit score.
-   16px type is wider than the name column, so the clamp cuts a word.
-   12px fits the longest word; the team tracks take that room and the side columns shrink together. */
-@container matchboard (min-width: 640px) and (max-width: 819px) {
-  .body {
-    grid-template-columns: minmax(0, 120px) minmax(156px, 1fr) auto minmax(156px, 1fr) minmax(0, 120px);
-  }
-  .side :deep(.name-stack > .name-text) {
-    font-size: 12px;
-    white-space: normal;
-    word-break: keep-all;
-    overflow-wrap: normal;
-  }
-}
-
-/* Narrower than 640px: time and status on top. Wider cards keep the 120px columns. */
-@container matchboard (max-width: 639px) {
-  .star {
-    left: 12px;
-    top: 12px;
-    transform: none;
-    width: 18px;
-    height: 18px;
-    font-size: 14px;
-    color: #9aa7b8;
-  }
-  .star.on { color: #4cb4e5; }
-  .star::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 44px;
-    height: 44px;
-    transform: translate(-50%, -50%);
-  }
-  .body {
-    grid-template-columns: minmax(26px, 1fr) auto minmax(26px, 1fr);
-    grid-template-areas:
-      "when when status"
-      "home score away";
+/* Scoreboard at the shared threshold. The next pixel up keeps the 128px grid. */
+@container matchrow (max-width: var(--match-row-scoreboard-max)) {
+  .body,
+  .has-star .body {
+    grid-template-columns: minmax(0, 1fr);
     row-gap: 8px;
     min-height: 0;
-    padding: 12px 0 14px;
+    height: auto;
+    align-items: stretch;
+    padding: 12px var(--card-pad);
   }
-  .has-star .when { padding-left: 20px; }
-  .when, .status { align-self: center; }
-  .side { gap: 4px; }
-  .side.away { padding-right: 0; }
-  .side :deep(.name-stack > .name-text) {
-    font-size: 12px;
-    white-space: normal;
-    word-break: keep-all;
-    overflow-wrap: normal;
-    hyphens: none;
-    -webkit-hyphens: none;
+  .when,
+  .mid,
+  .aside { display: none; }
+  .star {
+    /* Body padding is 12px. The meta line is 20px, the star is 16px, so 2px centers it on that line. */
+    top: 14px;
+    transform: none;
   }
-  .logo {
-    width: 26px;
-    height: 26px;
-    flex-basis: 26px;
-  }
-  .logo :deep(img.team-crest) {
-    width: 18px !important;
-    height: 18px !important;
-    min-width: 18px;
-    min-height: 18px;
-  }
-  .logo :deep(.team-crest--fallback) {
-    width: 26px !important;
-    height: 26px !important;
-    min-width: 26px;
-    min-height: 26px;
-    font-size: 10px !important;
-  }
-  .sc {
-    width: max-content;
+  .has-star .mob { padding-left: 24px; }
+  .side.home,
+  .side.away { grid-column: 1 / -1; }
+  .mob {
+    display: flex;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
     min-width: 0;
-    margin-inline: 0;
-    padding-inline: 5px;
-    font-size: 24px;
-    letter-spacing: 0;
   }
-  .bone { height: 10px; }
-  .bone.score { width: 48px; }
+  .side.home { grid-row: 2; }
+  .side.away { grid-row: 3; }
+  .mmeta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+    color: #5c6d82;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .mstatus {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    max-width: 46%;
+  }
+  .mword {
+    color: #5c6d82;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .side {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .side.home { flex-direction: row; justify-content: flex-start; }
+  .side .name,
+  .side.home .name {
+    flex: 1 1 auto;
+    overflow: visible;
+    text-overflow: unset;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-size: 14px;
+  }
+  .logo,
+  .logo img {
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+  }
+  .tail {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+  .pen {
+    display: block;
+    color: #5c6d82;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .pts {
+    display: block;
+    margin-left: 0;
+    flex: 0 0 auto;
+    color: #00205b;
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .pen.dim,
+  .pts.dim,
+  .name.dim { color: #8a99ad; }
+  /* The top bone tracks the status line: 12px type on the page line-height. */
+  .skel .when {
+    display: grid;
+    align-items: center;
+    width: 46%;
+    height: auto;
+    font-size: 12px;
+    line-height: inherit;
+    color: transparent;
+    background: none;
+  }
+  .skel .when::before {
+    content: "\00a0";
+    grid-area: 1 / 1;
+  }
+  .skel .when::after {
+    content: "";
+    grid-area: 1 / 1;
+    height: 12px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #e8eef5 25%, #f7f9fb 50%, #e8eef5 75%);
+    background-size: 200% 100%;
+  }
+  .skel .bone.score,
+  .skel .aside { display: none; }
+  .skel .bone.side { width: 100%; height: 24px; }
+  .skel .body {
+    min-height: 0;
+    height: auto;
+  }
 }
 
-/* A 375 carousel slide is narrower than one team word beside the logo.
-   The logo sits above the name so the word stays whole. Wider variant A rows keep logo and name in a row. */
-@container matchboard (max-width: 280px) {
-  .side {
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: 4px;
-  }
-  .side.home { flex-direction: column-reverse; }
-  .side :deep(.name-stack),
-  .side :deep(.name-stack.end) {
-    align-items: center;
-    text-align: center;
-    width: 100%;
-  }
-}
 </style>
