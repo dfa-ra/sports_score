@@ -966,7 +966,22 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
+  box-sizing: border-box;
+  /* Same border box as CardsStandings .line (min-height: 2.7rem). */
+  height: 2.7rem;
+  min-height: 2.7rem;
+}
+.skel-form {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: calc(var(--standing-form-col) + var(--standing-row-inset));
+  min-width: calc(var(--standing-form-col) + var(--standing-row-inset));
+  max-width: calc(var(--standing-form-col) + var(--standing-row-inset));
+  height: var(--standing-form-slot);
+  padding-right: var(--standing-row-inset);
 }
 .skel-place,
 .skel-logo { display: none; }
@@ -1181,7 +1196,8 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     align-items: center;
     justify-content: start;
     box-sizing: border-box;
-    min-height: 44px;
+    height: 71px;
+    min-height: 71px;
     padding: 6px 0 6px 16px;
   }
   .table-skel .skel-place {
@@ -1215,6 +1231,12 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     grid-row: 2;
     justify-self: start;
     align-self: start;
+    justify-content: flex-start;
+    width: 119px;
+    min-width: 119px;
+    max-width: 119px;
+    height: var(--standing-form-slot);
+    padding-right: 0;
   }
 }
 </style>
