@@ -69,9 +69,9 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span>#</span>
           <span>Команда</span>
           <span>И</span>
-          <span>В</span>
-          <span>Н</span>
-          <span>П</span>
+          <span class="stat">В</span>
+          <span class="stat">Н</span>
+          <span class="stat">П</span>
           <span>Мячи</span>
           <span>О</span>
           <span class="form-col"><span>Форма</span></span>
@@ -95,12 +95,17 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           >{{ rowIndex + 1 }}<span v-if="stageName(table.id, rowIndex + 1)" class="stage-tip" aria-hidden="true">{{ stageName(table.id, rowIndex + 1) }}</span></i></span>
           <span class="club">
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
-            <b>{{ clubName(row) }}</b>
+            <span class="club-name">
+              <b :title="clubName(row)">{{ clubName(row) }}</b>
+              <span class="form-inline">
+                <StandingForm :form="row.form" />
+              </span>
+            </span>
           </span>
           <span>{{ row.played }}</span>
-          <span>{{ row.wins }}</span>
-          <span>{{ row.draws }}</span>
-          <span>{{ row.losses }}</span>
+          <span class="stat">{{ row.wins }}</span>
+          <span class="stat">{{ row.draws }}</span>
+          <span class="stat">{{ row.losses }}</span>
           <span>{{ row.goalsFor }}:{{ row.goalsAgainst }}</span>
           <span class="pts">{{ row.points }}</span>
           <span class="form-col">
@@ -129,7 +134,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span class="club">
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
             <span>
-              <b>{{ clubName(row) }}</b>
+              <b :title="clubName(row)">{{ clubName(row) }}</b>
               <span class="form-inline">
                 <StandingForm :form="row.form" />
               </span>
@@ -181,6 +186,10 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* The name column is the wide track. «Команда» sits on its left edge, with the names. */
+.line.head > span:nth-child(2) {
+  text-align: left;
+}
 .line.mark { background: rgba(76, 180, 229, 0.08); }
 .club {
   display: flex;
@@ -189,6 +198,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   min-width: 0;
   text-align: left;
 }
+.club-name { display: grid; min-width: 0; }
 .club b {
   min-width: 0;
   overflow: hidden;
@@ -252,6 +262,39 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   border: var(--q-stroke-width, 0px) solid var(--q-stroke, transparent);
 }
 .phone { display: none; }
+/* Section container is tourtable, and only the tournament table layout defines it.
+   773–904px: drop В/Н/П and keep the 98px form. The name text is still at least ~140px.
+   ≤772px: that text would fall under ~140px, so the same form sits under the name. */
+@container tourtable (max-width: 904px) {
+  .desk {
+    grid-template-columns: var(--tour-table-compact-columns);
+  }
+  .desk .stat { display: none; }
+  .desk .pts {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .desk .club b { min-width: 2rem; }
+  .desk .line.head > span:nth-child(2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+}
+@container tourtable (max-width: 772px) {
+  .desk { grid-template-columns: var(--tour-table-name-columns); }
+  .desk .form-col { display: none; }
+  .desk .form-inline {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    margin-top: 2px;
+    --standing-form-slot: 16px;
+    --standing-form-gap: 4px;
+    --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
+  }
+}
 @media (max-width: 720px) {
   .desk { display: none; }
   .phone { display: grid; }

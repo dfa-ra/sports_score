@@ -684,6 +684,9 @@ async function exclude(team: { teamId: string; teamName?: string }) {
             <span class="skel-place"></span>
             <span class="skel-logo"></span>
             <span class="skel-bar"></span>
+            <span class="skel-stat"></span>
+            <span class="skel-stat"></span>
+            <span class="skel-stat"></span>
             <span class="skel-form"><StandingForm pending /></span>
           </div>
         </div>
@@ -699,7 +702,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
           <CardsStandings :tables="standings" :places="hasQualify ? [] : advancingPlaces" :stage-of="hasQualify ? qualifyStage : undefined" />
           <QualifyLegend v-if="hasQualify" :marks="qualifyMarks" />
           <p v-else-if="advancingPlaces.length" class="legend"><i class="ice"></i> Выходят в плей-офф</p>
-          <p class="legend keys">И — игры, В — победы, Н — ничьи, П — поражения, О — очки</p>
+          <p class="legend keys">И — игры, <span class="keys-wdl">В — победы, Н — ничьи, П — поражения, </span>О — очки</p>
         </template>
       </div>
       <aside class="table-side">
@@ -953,7 +956,19 @@ async function exclude(team: { teamId: string; teamName?: string }) {
 .fig-skel { width: 4.2rem; height: 2.6rem; border-radius: 10px; background: rgba(255,255,255,0.12); }
 .fig-error { display: grid; gap: 0.4rem; justify-items: end; color: #fff; }
 .tab-card { background: #fff; border-radius: 18px; padding: 0.2rem 0.6rem 0; min-width: 0; max-width: 100%; }
-.table-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 0.85rem; align-items: start; min-width: 0; }
+.table-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 0.85rem;
+  align-items: start;
+  min-width: 0;
+  container-type: inline-size;
+  container-name: tourtable;
+  /* Rank, name (floor so it cannot hit 0), games, goals, points, form track. В/Н/П are out. */
+  --tour-table-compact-columns: calc(2.2rem + var(--standing-row-inset)) minmax(5rem, 1fr) 1.75rem 3.5rem 2rem var(--standing-form-track);
+  /* Same stat columns, no form track. The name cell holds the 28px crest, the gap, and about 150px of text. */
+  --tour-table-name-columns: calc(2.2rem + var(--standing-row-inset)) minmax(calc(150px + 28px + 0.45rem), 1fr) 1.75rem 3.5rem 2rem;
+}
 .card-block { background: #fff; border-radius: 18px; padding: 0.85rem 0.9rem 1rem; min-width: 0; overflow: hidden; }
 .table-side { display: grid; gap: 0.75rem; }
 .card-block header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; color: var(--navy); }
@@ -984,7 +999,8 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   padding-right: var(--standing-row-inset);
 }
 .skel-place,
-.skel-logo { display: none; }
+.skel-logo,
+.skel-stat { display: none; }
 .skel-bar {
   display: block;
   height: 10px;
@@ -993,6 +1009,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   background: #d5dee8;
 }
 .legend { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.8rem; margin: 0.7rem 0 0; }
+.legend.keys { display: block; }
 .legend i.ice { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--ice); }
 .soon, .scorer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem; align-items: center; padding: 0.45rem 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .soon b, .scorer b { display: block; color: var(--navy); }
@@ -1187,10 +1204,96 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   padding-left: 0;
   padding-right: 0;
 }
+@container tourtable (max-width: 904px) {
+  .table-skel .skel-line {
+    display: grid;
+    grid-template-columns: var(--tour-table-compact-columns);
+    gap: 0;
+    align-items: center;
+    justify-content: stretch;
+    height: 2.7rem;
+    min-height: 2.7rem;
+  }
+  .table-skel .skel-bar {
+    grid-column: 2;
+    width: 60%;
+    min-width: 2rem;
+    max-width: 9rem;
+    justify-self: start;
+  }
+  .table-skel .skel-stat {
+    display: block;
+    justify-self: center;
+    align-self: center;
+    width: 14px;
+    height: 10px;
+    border-radius: 4px;
+    background: #d5dee8;
+  }
+  .table-skel .skel-stat:nth-child(4) { grid-column: 3; }
+  .table-skel .skel-stat:nth-child(5) { grid-column: 4; width: 28px; }
+  .table-skel .skel-stat:nth-child(6) { grid-column: 5; }
+  .table-skel .skel-form {
+    grid-column: 6;
+    justify-self: end;
+  }
+  .keys-wdl { display: none; }
+}
+/* tourtable includes the 280px side column. In the compact columns the name text
+   is ~140px at 773px of section and ~139px at 772px, so the form moves under the name there. */
+@container tourtable (max-width: 772px) {
+  .table-skel .skel-line {
+    grid-template-columns: var(--tour-table-name-columns);
+    grid-template-rows: auto auto;
+    row-gap: 2px;
+    align-items: center;
+    height: auto;
+    min-height: 2.7rem;
+    padding: 0.2rem 0;
+    border-bottom: 1px solid transparent;
+  }
+  .table-skel .skel-bar {
+    grid-column: 2;
+    grid-row: 1;
+    width: min(60%, 9rem);
+    min-width: 2rem;
+    height: calc(var(--lh-body) * 1em);
+    margin-left: calc(28px + 0.45rem);
+    align-self: end;
+  }
+  .table-skel .skel-form {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+    justify-content: flex-start;
+    width: 76px;
+    min-width: 76px;
+    max-width: 76px;
+    height: 16px;
+    padding-right: 0;
+    margin-left: calc(28px + 0.45rem);
+    --standing-form-slot: 16px;
+    --standing-form-gap: 4px;
+    --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
+  }
+  /* И, Мячи and О stay in the same tracks as the loaded under-name row. */
+  .table-skel .skel-stat {
+    display: block;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .table-skel .skel-stat:nth-child(4) { grid-column: 3; }
+  .table-skel .skel-stat:nth-child(5) { grid-column: 4; }
+  .table-skel .skel-stat:nth-child(6) { grid-column: 5; }
+}
 @media (max-width: 720px) {
+  .keys-wdl { display: inline; }
+  .table-skel .skel-stat { display: none; }
   .table-skel .skel-line {
     display: grid;
     grid-template-columns: 22px 6px 24px 8px minmax(0, 1fr);
+    grid-template-rows: none;
     column-gap: 0;
     row-gap: 2px;
     align-items: center;
@@ -1199,6 +1302,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     height: 71px;
     min-height: 71px;
     padding: 6px 0 6px 16px;
+    border-bottom: 0;
   }
   .table-skel .skel-place {
     display: block;
@@ -1224,6 +1328,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     grid-row: 1;
     width: 60%;
     height: 12px;
+    margin-left: 0;
     align-self: end;
   }
   .table-skel .skel-form {
@@ -1237,6 +1342,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     max-width: 119px;
     height: var(--standing-form-slot);
     padding-right: 0;
+    margin-left: 0;
   }
 }
 </style>
