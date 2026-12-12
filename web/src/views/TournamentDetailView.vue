@@ -963,6 +963,8 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   container-name: tourtable;
   /* Rank, name (floor so it cannot hit 0), games, goals, points, form track. В/Н/П are out. */
   --tour-table-compact-columns: calc(2.2rem + var(--standing-row-inset)) minmax(5rem, 1fr) 1.75rem 3.5rem 2rem var(--standing-form-track);
+  /* Same stat columns, no form track. The name cell holds the 28px crest, the gap, and about 150px of text. */
+  --tour-table-name-columns: calc(2.2rem + var(--standing-row-inset)) minmax(calc(150px + 28px + 0.45rem), 1fr) 1.75rem 3.5rem 2rem;
 }
 .card-block { background: #fff; border-radius: 18px; padding: 0.85rem 0.9rem 1rem; min-width: 0; overflow: hidden; }
 .table-side { display: grid; gap: 0.75rem; }
@@ -1221,11 +1223,51 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   }
   .keys-wdl { display: none; }
 }
+/* The section is the whole table layout, side column included: about 689px at viewport 721 and 758px at 790.
+   Below that the form leaves the 98px track and sits under the name, the same 76×16 block as the cards. */
+@container tourtable (max-width: 760px) {
+  .table-skel .skel-line {
+    grid-template-columns: var(--tour-table-name-columns);
+    grid-template-rows: auto auto;
+    row-gap: 2px;
+    align-items: center;
+    height: auto;
+    min-height: 2.7rem;
+    padding: 0.2rem 0;
+    border-bottom: 1px solid transparent;
+  }
+  .table-skel .skel-bar {
+    grid-column: 2;
+    grid-row: 1;
+    width: min(60%, 9rem);
+    min-width: 2rem;
+    height: calc(var(--lh-body) * 1em);
+    margin-left: calc(28px + 0.45rem);
+    align-self: end;
+  }
+  .table-skel .skel-form {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+    justify-content: flex-start;
+    width: 76px;
+    min-width: 76px;
+    max-width: 76px;
+    height: 16px;
+    padding-right: 0;
+    margin-left: calc(28px + 0.45rem);
+    --standing-form-slot: 16px;
+    --standing-form-gap: 4px;
+    --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
+  }
+}
 @media (max-width: 720px) {
   .keys-wdl { display: inline; }
   .table-skel .skel-line {
     display: grid;
     grid-template-columns: 22px 6px 24px 8px minmax(0, 1fr);
+    grid-template-rows: none;
     column-gap: 0;
     row-gap: 2px;
     align-items: center;
@@ -1234,6 +1276,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     height: 71px;
     min-height: 71px;
     padding: 6px 0 6px 16px;
+    border-bottom: 0;
   }
   .table-skel .skel-place {
     display: block;
@@ -1259,6 +1302,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     grid-row: 1;
     width: 60%;
     height: 12px;
+    margin-left: 0;
     align-self: end;
   }
   .table-skel .skel-form {
@@ -1272,6 +1316,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     max-width: 119px;
     height: var(--standing-form-slot);
     padding-right: 0;
+    margin-left: 0;
   }
 }
 </style>

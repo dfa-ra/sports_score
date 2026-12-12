@@ -95,7 +95,12 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           >{{ rowIndex + 1 }}<span v-if="stageName(table.id, rowIndex + 1)" class="stage-tip" aria-hidden="true">{{ stageName(table.id, rowIndex + 1) }}</span></i></span>
           <span class="club">
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
-            <b>{{ clubName(row) }}</b>
+            <span class="club-name">
+              <b>{{ clubName(row) }}</b>
+              <span class="form-inline">
+                <StandingForm :form="row.form" />
+              </span>
+            </span>
           </span>
           <span>{{ row.played }}</span>
           <span class="stat">{{ row.wins }}</span>
@@ -189,6 +194,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   min-width: 0;
   text-align: left;
 }
+.club-name { display: grid; min-width: 0; }
 .club b {
   min-width: 0;
   overflow: hidden;
@@ -253,7 +259,8 @@ function clubName(row: { teamId?: string; teamName?: string }) {
 }
 .phone { display: none; }
 /* Section container is tourtable on the tournament table layout.
-   At most 890px: drop В/Н/П so the name keeps a floor and the 98px form stays whole. */
+   761–890px: drop В/Н/П so the name keeps a floor and the 98px form stays whole.
+   ≤760px: the side column has squeezed the name, so the same form sits under it. */
 @container tourtable (max-width: 890px) {
   .desk {
     grid-template-columns: var(--tour-table-compact-columns);
@@ -269,6 +276,19 @@ function clubName(row: { teamId?: string; teamName?: string }) {
     overflow: hidden;
     text-overflow: ellipsis;
     text-align: left;
+  }
+}
+@container tourtable (max-width: 760px) {
+  .desk { grid-template-columns: var(--tour-table-name-columns); }
+  .desk .form-col { display: none; }
+  .desk .form-inline {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    margin-top: 2px;
+    --standing-form-slot: 16px;
+    --standing-form-gap: 4px;
+    --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
   }
 }
 @media (max-width: 720px) {
