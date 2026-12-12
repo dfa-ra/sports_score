@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { standingFormFromNewestFirst, standingFormSlots } from '../src/lib/standings.ts'
+import { formEntries } from '../src/lib/matchPresentation.ts'
+import { standingFormAriaLabel, standingFormFromNewestFirst, standingFormPipTitle, standingFormSlots } from '../src/lib/standings.ts'
 
 const table = readFileSync(new URL('../src/components/StandingTable.vue', import.meta.url), 'utf8')
 const groups = readFileSync(new URL('../src/components/CardsStandings.vue', import.meta.url), 'utf8')
@@ -169,4 +170,71 @@ test('standings tables use a fixed form column instead of a content-sized one', 
   assert.match(matchPage, /последние 4/)
   assert.match(tournamentPage, /StandingForm pending/)
   assert.equal(matchPage.includes('нет матчей'), false)
+})
+
+test('form aria-label lists played results and the pip title uses opponent and score only together', () => {
+  const four = standingFormSlots(['W', 'W', 'D', 'L'])
+  assert.equal(standingFormAriaLabel(four), 'Последние 4 матча: победа, победа, ничья, поражение')
+  assert.equal(standingFormPipTitle(four[0]), 'Победа')
+  assert.equal(standingFormPipTitle(four[2]), 'Ничья')
+  assert.equal(standingFormPipTitle(four[3]), 'Поражение')
+  assert.equal(standingFormPipTitle(null), undefined)
+
+  const two = standingFormSlots([{ result: 'В' }, { result: 'П', technical: true }])
+  assert.equal(standingFormAriaLabel(two), 'Последние матчи: победа, поражение')
+  assert.equal(standingFormAriaLabel(standingFormSlots([])), 'Матчей пока нет')
+  assert.equal(standingFormAriaLabel(standingFormSlots(['Н'])), 'Последние матчи: ничья')
+
+  assert.equal(standingFormPipTitle({ result: 'W', score: '3:1' }), 'Победа')
+  assert.equal(standingFormPipTitle({ result: 'W', opponent: 'QA-В Бета' }), 'Победа')
+  assert.equal(
+    standingFormPipTitle({ result: 'W', score: '3:1', opponent: 'QA-В Бета' }),
+    'Победа · 3:1 · QA-В Бета',
+  )
+
+  const team = 'home-id'
+  const entries = formEntries([
+    {
+      id: 'away-win',
+      status: 'FINISHED',
+      homeTeamId: 'other',
+      awayTeamId: team,
+      homeTeamName: 'QA-В Бета',
+      homeScore: 1,
+      awayScore: 3,
+      startedAt: '2026-10-01T12:00:00Z',
+    },
+    {
+      id: 'home-win',
+      status: 'FINISHED',
+      homeTeamId: team,
+      awayTeamId: 'other',
+      awayTeamName: 'QA-В Бета',
+      homeScore: 3,
+      awayScore: 1,
+      startedAt: '2026-11-01T12:00:00Z',
+    },
+  ], team)
+  const fromMatches = standingFormFromNewestFirst(entries)
+  assert.equal(standingFormAriaLabel(fromMatches), 'Последние матчи: победа, победа')
+  assert.equal(standingFormPipTitle(fromMatches[2]), 'Победа · 3:1 · QA-В Бета')
+  assert.equal(standingFormPipTitle(fromMatches[3]), 'Победа · 3:1 · QA-В Бета')
+
+  const scoreOnly = standingFormFromNewestFirst(formEntries([
+    {
+      id: 'named-missing',
+      status: 'FINISHED',
+      homeTeamId: team,
+      awayTeamId: 'other',
+      homeScore: 2,
+      awayScore: 0,
+      startedAt: '2026-11-02T12:00:00Z',
+    },
+  ], team))
+  assert.equal(standingFormPipTitle(scoreOnly[3]), 'Победа')
+
+  assert.match(form, /:role="pending \? undefined : 'img'"/)
+  assert.match(form, /standingFormAriaLabel/)
+  assert.match(form, /standingFormPipTitle/)
+  assert.match(form, /:aria-hidden="pending \|\| !mark \? 'true' : undefined"/)
 })

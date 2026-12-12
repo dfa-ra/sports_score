@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { STANDING_FORM_SLOTS, standingFormSlots, type StandingFormMark, type StandingFormSlot } from '../lib/standings'
+import {
+  STANDING_FORM_SLOTS,
+  standingFormAriaLabel,
+  standingFormPipTitle,
+  standingFormSlots,
+  type StandingFormMark,
+  type StandingFormSlot,
+} from '../lib/standings'
 
 const props = defineProps<{
   form?: Array<StandingFormMark | string | null> | null
@@ -12,6 +19,8 @@ const slots = computed(() => (
     ? Array.from({ length: STANDING_FORM_SLOTS }, () => null)
     : standingFormSlots(props.form)
 ))
+
+const label = computed(() => (props.pending ? undefined : standingFormAriaLabel(slots.value)))
 
 function letter(mark: Exclude<StandingFormSlot, null>) {
   const result = mark.result
@@ -30,12 +39,20 @@ function kind(mark: Exclude<StandingFormSlot, null>) {
 </script>
 
 <template>
-  <span class="form-slots" :class="{ pending }" :aria-hidden="pending ? 'true' : undefined">
+  <span
+    class="form-slots"
+    :class="{ pending }"
+    :role="pending ? undefined : 'img'"
+    :aria-label="label"
+    :aria-hidden="pending ? 'true' : undefined"
+  >
     <span
       v-for="(mark, index) in slots"
       :key="index"
       class="pip"
       :class="pending ? 'pending' : (mark ? kind(mark) : 'blank')"
+      :title="pending ? undefined : standingFormPipTitle(mark)"
+      :aria-hidden="pending || !mark ? 'true' : undefined"
     >
       <b>{{ pending || !mark ? '' : letter(mark) }}</b>
       <i v-if="!pending && mark?.technical">ТП</i>
