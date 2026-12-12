@@ -96,7 +96,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span class="club">
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
             <span class="club-name">
-              <b>{{ clubName(row) }}</b>
+              <b :title="clubName(row)">{{ clubName(row) }}</b>
               <span class="form-inline">
                 <StandingForm :form="row.form" />
               </span>
@@ -134,7 +134,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span class="club">
             <TeamCrest :src="teams.logo(row.teamId)" :name="clubName(row)" :size="28" />
             <span>
-              <b>{{ clubName(row) }}</b>
+              <b :title="clubName(row)">{{ clubName(row) }}</b>
               <span class="form-inline">
                 <StandingForm :form="row.form" />
               </span>
@@ -258,10 +258,10 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   border: var(--q-stroke-width, 0px) solid var(--q-stroke, transparent);
 }
 .phone { display: none; }
-/* Section container is tourtable on the tournament table layout.
-   761–890px: drop В/Н/П so the name keeps a floor and the 98px form stays whole.
-   ≤760px: the side column has squeezed the name, so the same form sits under it. */
-@container tourtable (max-width: 890px) {
+/* Section container is tourtable, and only the tournament table layout defines it.
+   773–904px: drop В/Н/П and keep the 98px form. The name text is still at least ~140px.
+   ≤772px: that text would fall under ~140px, so the same form sits under the name. */
+@container tourtable (max-width: 904px) {
   .desk {
     grid-template-columns: var(--tour-table-compact-columns);
   }
@@ -278,7 +278,7 @@ function clubName(row: { teamId?: string; teamName?: string }) {
     text-align: left;
   }
 }
-@container tourtable (max-width: 760px) {
+@container tourtable (max-width: 772px) {
   .desk { grid-template-columns: var(--tour-table-name-columns); }
   .desk .form-col { display: none; }
   .desk .form-inline {

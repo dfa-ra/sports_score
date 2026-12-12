@@ -684,6 +684,9 @@ async function exclude(team: { teamId: string; teamName?: string }) {
             <span class="skel-place"></span>
             <span class="skel-logo"></span>
             <span class="skel-bar"></span>
+            <span class="skel-stat"></span>
+            <span class="skel-stat"></span>
+            <span class="skel-stat"></span>
             <span class="skel-form"><StandingForm pending /></span>
           </div>
         </div>
@@ -996,7 +999,8 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   padding-right: var(--standing-row-inset);
 }
 .skel-place,
-.skel-logo { display: none; }
+.skel-logo,
+.skel-stat { display: none; }
 .skel-bar {
   display: block;
   height: 10px;
@@ -1200,7 +1204,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   padding-left: 0;
   padding-right: 0;
 }
-@container tourtable (max-width: 890px) {
+@container tourtable (max-width: 904px) {
   .table-skel .skel-line {
     display: grid;
     grid-template-columns: var(--tour-table-compact-columns);
@@ -1217,15 +1221,27 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     max-width: 9rem;
     justify-self: start;
   }
+  .table-skel .skel-stat {
+    display: block;
+    justify-self: center;
+    align-self: center;
+    width: 14px;
+    height: 10px;
+    border-radius: 4px;
+    background: #d5dee8;
+  }
+  .table-skel .skel-stat:nth-child(4) { grid-column: 3; }
+  .table-skel .skel-stat:nth-child(5) { grid-column: 4; width: 28px; }
+  .table-skel .skel-stat:nth-child(6) { grid-column: 5; }
   .table-skel .skel-form {
     grid-column: 6;
     justify-self: end;
   }
   .keys-wdl { display: none; }
 }
-/* The section is the whole table layout, side column included: about 689px at viewport 721 and 758px at 790.
-   Below that the form leaves the 98px track and sits under the name, the same 76×16 block as the cards. */
-@container tourtable (max-width: 760px) {
+/* tourtable includes the 280px side column. In the compact columns the name text
+   is ~140px at 773px of section and ~139px at 772px, so the form moves under the name there. */
+@container tourtable (max-width: 772px) {
   .table-skel .skel-line {
     grid-template-columns: var(--tour-table-name-columns);
     grid-template-rows: auto auto;
@@ -1261,6 +1277,7 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     --standing-form-gap: 4px;
     --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
   }
+  .table-skel .skel-stat { display: none; }
 }
 @media (max-width: 720px) {
   .keys-wdl { display: inline; }

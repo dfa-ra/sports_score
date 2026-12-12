@@ -239,53 +239,61 @@ test('form aria-label lists played results and the pip title uses opponent and s
   assert.match(form, /:aria-hidden="pending \|\| !mark \? 'true' : undefined"/)
 })
 
-test('tournament table uses a compact column set while its section is from 761px to 890px', () => {
+test('tournament table uses a compact column set while its section is from 773px to 904px', () => {
   assert.match(tournamentPage, /container-type:\s*inline-size/)
   assert.match(tournamentPage, /container-name:\s*tourtable/)
   assert.match(tournamentPage, /--tour-table-compact-columns:\s*calc\(2\.2rem \+ var\(--standing-row-inset\)\) minmax\(5rem, 1fr\) 1\.75rem 3\.5rem 2rem var\(--standing-form-track\)/)
-  assert.match(groups, /@container tourtable \(max-width: 890px\)/)
+  assert.match(groups, /@container tourtable \(max-width: 904px\)/)
   assert.match(groups, /grid-template-columns:\s*var\(--tour-table-compact-columns\)/)
   assert.match(groups, /\.desk \.stat \{ display: none; \}/)
   assert.match(groups, /\.desk \.club b \{ min-width: 2rem; \}/)
   assert.match(groups, /class="stat"/)
-  assert.match(tournamentPage, /@container tourtable \(max-width: 890px\)/)
+  assert.match(groups, /:title="clubName\(row\)"/)
+  assert.match(tournamentPage, /@container tourtable \(max-width: 904px\)/)
   assert.match(tournamentPage, /grid-template-columns:\s*var\(--tour-table-compact-columns\)/)
-  const desktop = groups.slice(0, groups.indexOf('@container tourtable (max-width: 890px)'))
+  assert.match(tournamentPage, /class="skel-stat"/)
+  const desktop = groups.slice(0, groups.indexOf('@container tourtable (max-width: 904px)'))
   assert.match(desktop, /grid-template-columns: calc\(2\.2rem \+ var\(--standing-row-inset\)\) minmax\(0, 1fr\) 2rem 2rem 2rem 2rem var\(--standing-goals\) var\(--standing-points\) var\(--standing-form-track\)/)
   assert.equal(desktop.includes('.desk .form-col { display: none; }'), false)
   assert.match(groups, /@media \(max-width: 720px\) \{\s*\.desk \{ display: none; \}/)
   assert.match(tournamentPage, /@media \(max-width: 720px\) \{\s*\.keys-wdl \{ display: inline; \}/)
   assert.match(tournamentPage, /\.table-skel \.skel-line \{\s*display: grid;/)
-  assert.equal(groups.includes('@media (min-width: 721px) and (max-width: 890px)'), false)
-  assert.equal(tournamentPage.includes('@media (min-width: 721px) and (max-width: 890px)'), false)
-  assert.equal(groups.includes('@media (max-width: 760px)'), false)
-  assert.equal(tournamentPage.includes('@media (max-width: 760px)'), false)
+  assert.equal(page.includes('container-name: tourtable'), false)
+  assert.equal(page.includes('@container tourtable'), false)
+  assert.equal(groups.includes('@media (min-width: 721px) and (max-width: 904px)'), false)
+  assert.equal(tournamentPage.includes('@media (min-width: 721px) and (max-width: 904px)'), false)
+  assert.equal(groups.includes('@media (max-width: 772px)'), false)
+  assert.equal(tournamentPage.includes('@media (max-width: 772px)'), false)
+  const compactSkel = tournamentPage.slice(
+    tournamentPage.indexOf('@container tourtable (max-width: 904px)'),
+    tournamentPage.indexOf('@container tourtable (max-width: 772px)'),
+  )
+  assert.match(compactSkel, /grid-template-columns:\s*var\(--tour-table-compact-columns\)/)
+  assert.match(compactSkel, /grid-column:\s*6/)
+  assert.match(compactSkel, /\.table-skel \.skel-stat:nth-child\(4\) \{ grid-column: 3; \}/)
+  assert.match(compactSkel, /\.table-skel \.skel-stat:nth-child\(5\) \{ grid-column: 4;/)
+  assert.match(compactSkel, /\.table-skel \.skel-stat:nth-child\(6\) \{ grid-column: 5; \}/)
+  assert.equal(compactSkel.includes('--tour-table-name-columns'), false)
 })
 
-test('tournament table puts the mobile form under the name while its section is at most 760px', () => {
+test('tournament table puts the mobile form under the name while its section is at most 772px', () => {
   assert.match(tournamentPage, /--tour-table-name-columns:\s*calc\(2\.2rem \+ var\(--standing-row-inset\)\) minmax\(calc\(150px \+ 28px \+ 0\.45rem\), 1fr\) 1\.75rem 3\.5rem 2rem/)
-  assert.match(groups, /@container tourtable \(max-width: 760px\)/)
+  assert.match(groups, /@container tourtable \(max-width: 772px\)/)
   assert.match(groups, /grid-template-columns:\s*var\(--tour-table-name-columns\)/)
   assert.match(groups, /\.desk \.form-col \{ display: none; \}/)
   assert.match(groups, /\.desk \.form-inline \{/)
   assert.match(groups, /--standing-form-slot:\s*16px/)
   assert.match(groups, /class="form-inline"/)
-  const narrow = groups.slice(groups.indexOf('@container tourtable (max-width: 760px)'))
+  const narrow = groups.slice(groups.indexOf('@container tourtable (max-width: 772px)'))
   assert.match(narrow, /--standing-form-slot:\s*16px/)
   assert.equal(narrow.includes('--standing-form-slot: 18px'), false)
   const stackedSkel = tournamentPage.slice(
-    tournamentPage.indexOf('@container tourtable (max-width: 760px)'),
-    tournamentPage.indexOf('@media (max-width: 720px)', tournamentPage.indexOf('@container tourtable (max-width: 760px)')),
+    tournamentPage.indexOf('@container tourtable (max-width: 772px)'),
+    tournamentPage.indexOf('@media (max-width: 720px)', tournamentPage.indexOf('@container tourtable (max-width: 772px)')),
   )
   assert.match(stackedSkel, /grid-template-columns:\s*var\(--tour-table-name-columns\)/)
   assert.match(stackedSkel, /width:\s*76px/)
   assert.match(stackedSkel, /height:\s*16px/)
   assert.match(stackedSkel, /--standing-form-slot:\s*16px/)
-  const compactSkel = tournamentPage.slice(
-    tournamentPage.indexOf('@container tourtable (max-width: 890px)'),
-    tournamentPage.indexOf('@container tourtable (max-width: 760px)'),
-  )
-  assert.match(compactSkel, /grid-template-columns:\s*var\(--tour-table-compact-columns\)/)
-  assert.match(compactSkel, /grid-column:\s*6/)
-  assert.equal(compactSkel.includes('--tour-table-name-columns'), false)
+  assert.match(stackedSkel, /\.table-skel \.skel-stat \{ display: none; \}/)
 })
