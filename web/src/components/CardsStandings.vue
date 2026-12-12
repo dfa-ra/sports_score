@@ -186,6 +186,10 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* The name column is the wide track. «Команда» sits on its left edge, with the names. */
+.line.head > span:nth-child(2) {
+  text-align: left;
+}
 .line.mark { background: rgba(76, 180, 229, 0.08); }
 .club {
   display: flex;

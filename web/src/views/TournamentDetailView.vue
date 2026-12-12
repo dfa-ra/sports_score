@@ -1277,10 +1277,19 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
     --standing-form-gap: 4px;
     --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));
   }
-  .table-skel .skel-stat { display: none; }
+  /* И, Мячи and О stay in the same tracks as the loaded under-name row. */
+  .table-skel .skel-stat {
+    display: block;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+  .table-skel .skel-stat:nth-child(4) { grid-column: 3; }
+  .table-skel .skel-stat:nth-child(5) { grid-column: 4; }
+  .table-skel .skel-stat:nth-child(6) { grid-column: 5; }
 }
 @media (max-width: 720px) {
   .keys-wdl { display: inline; }
+  .table-skel .skel-stat { display: none; }
   .table-skel .skel-line {
     display: grid;
     grid-template-columns: 22px 6px 24px 8px minmax(0, 1fr);
