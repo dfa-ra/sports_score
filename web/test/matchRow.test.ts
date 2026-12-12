@@ -47,6 +47,7 @@ test('finished row shows the stored score, the round and the status', () => {
   assert.equal(rowModel.chip, null)
   assert.equal(rowModel.showBadge, true)
   assert.equal(rowModel.badge, 'КРОН')
+  assert.equal(rowModel.badgeTitle, 'КРОН')
   assert.equal(rowModel.dateLabel, '14/05')
   assert.equal(rowModel.timeLabel, '19:00')
 })
@@ -147,6 +148,19 @@ test('the tournament badge follows the list context', () => {
   assert.equal(hidden.showBadge, false)
   const nameless = presentMatchRow(match({ tournamentShortName: '', tournamentName: '' }), { showBadge: true })
   assert.equal(nameless.showBadge, false)
+  const shortened = presentMatchRow(match({
+    tournamentShortName: 'Лига ИТМО',
+    tournamentName: 'Лига ИТМО по футзалу',
+  }), { showBadge: true })
+  assert.equal(shortened.badge, 'Лига ИТМО')
+  assert.equal(shortened.badgeTitle, 'Лига ИТМО по футзалу')
+  const fullOnly = presentMatchRow(match({
+    tournamentShortName: '',
+    tournamentName: 'Лига ИТМО по футзалу',
+  }), { showBadge: true })
+  assert.equal(fullOnly.badge, 'Лига ИТМО по футзалу')
+  assert.equal(fullOnly.badgeTitle, 'Лига ИТМО по футзалу')
+  assert.equal(row.match(/class="tbadge" :title="model\.badgeTitle"/g)?.length, 2)
 })
 
 test('a team result chip is win, draw or loss and a missing logo uses two initials', () => {
