@@ -6,6 +6,10 @@ export type FormRow = {
   status?: string | null
   homeTeamId?: string | null
   awayTeamId?: string | null
+  homeTeamName?: string | null
+  homeTeamShortName?: string | null
+  awayTeamName?: string | null
+  awayTeamShortName?: string | null
   homeScore?: number | null
   awayScore?: number | null
   penaltyHome?: number | null
@@ -88,7 +92,33 @@ export function classifyFormPayload(
   return { ok: true, rows: prepareFormRows(list, teamId, currentMatchId) }
 }
 
-export type FormEntry = { letter: string; technical: boolean }
+export type FormEntry = {
+  letter: string
+  technical: boolean
+  opponent?: string
+  score?: string
+}
+
+function sideName(name?: string | null, shortName?: string | null) {
+  const full = (name || '').trim()
+  if (full) return full
+  return (shortName || '').trim()
+}
+
+function formOpponent(row: FormRow, teamId?: string | null) {
+  const name = sameId(row.homeTeamId, teamId)
+    ? sideName(row.awayTeamName, row.awayTeamShortName)
+    : sideName(row.homeTeamName, row.homeTeamShortName)
+  return name || undefined
+}
+
+function formScore(row: FormRow, teamId?: string | null) {
+  if (typeof row.homeScore !== 'number' || typeof row.awayScore !== 'number') return undefined
+  const home = sameId(row.homeTeamId, teamId)
+  const scored = home ? row.homeScore : row.awayScore
+  const conceded = home ? row.awayScore : row.homeScore
+  return `${scored}:${conceded}`
+}
 
 function technicalLoss(row: FormRow, teamId?: string | null) {
   if (row.forfeit === 'both') return true
@@ -112,7 +142,16 @@ export function formEntries(rows: FormRow[] | null | undefined, teamId?: string 
       forfeit: row.forfeit,
     }, teamId)
     const letter = outcome ? outcomeMark[outcome] : ''
-    if (letter) marks.push({ letter, technical: letter === 'П' && technicalLoss(row, teamId) })
+    if (letter) {
+      const opponent = formOpponent(row, teamId)
+      const score = formScore(row, teamId)
+      marks.push({
+        letter,
+        technical: letter === 'П' && technicalLoss(row, teamId),
+        ...(opponent ? { opponent } : {}),
+        ...(score ? { score } : {}),
+      })
+    }
   }
   return marks
 }
