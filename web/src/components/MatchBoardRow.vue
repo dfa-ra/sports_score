@@ -151,7 +151,7 @@ function tapStar() {
         </span>
       </span>
       <span class="aside">
-        <span v-if="model.showBadge" class="tbadge" :title="model.badge">{{ model.badge }}</span>
+        <span v-if="model.showBadge" class="tbadge" :title="model.badgeTitle">{{ model.badge }}</span>
         <span class="aside-line">
           <i v-if="model.result" class="mark" :class="model.resultKind">{{ model.result }}</i>
           <span v-if="model.asideText" class="aside-text">{{ model.asideText }}</span>
@@ -168,7 +168,7 @@ function tapStar() {
       </span>
       <span class="mob">
         <span class="mmeta">
-          <span v-if="model.showBadge" class="tbadge" :title="model.badge">{{ model.badge }}</span>
+          <span v-if="model.showBadge" class="tbadge" :title="model.badgeTitle">{{ model.badge }}</span>
           <span v-if="model.mobileMeta" class="mwhen">{{ model.mobileMeta }}</span>
         </span>
         <span class="mstatus">

@@ -76,6 +76,8 @@ export type MatchRowModel = {
   mobileStatus: string
   chip: MatchRowChip | null
   badge: string
+  /** Full tournament name for the badge tooltip. The visible badge may be the short label. */
+  badgeTitle: string
   showBadge: boolean
   result: '' | 'В' | 'Н' | 'П'
   resultKind: '' | 'win' | 'draw' | 'loss'
@@ -270,7 +272,8 @@ export function presentMatchRow(
     : null
   const result = outcome === 'WIN' ? 'В' : outcome === 'DRAW' ? 'Н' : outcome === 'LOSS' ? 'П' : ''
   const resultKind = outcome === 'WIN' ? 'win' : outcome === 'DRAW' ? 'draw' : outcome === 'LOSS' ? 'loss' : ''
-  const badge = clean(source.tournamentShortName) || clean(source.tournamentName)
+  const badgeName = clean(source.tournamentName)
+  const badge = clean(source.tournamentShortName) || badgeName
 
   return {
     homeName,
@@ -291,6 +294,7 @@ export function presentMatchRow(
     mobileStatus,
     chip,
     badge,
+    badgeTitle: badgeName || badge,
     showBadge: !!options.showBadge && !!badge,
     result,
     resultKind,

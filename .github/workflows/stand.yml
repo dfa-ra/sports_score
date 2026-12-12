@@ -31,6 +31,9 @@ jobs:
       tag: dev
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - uses: actions/setup-java@v4
         with:
@@ -66,11 +69,18 @@ jobs:
       - name: Build web
         working-directory: web
         env:
-          VITE_APP_REVISION: ${{ github.sha }}
           VITE_APP_CHANNEL: dev
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_GA_MEASUREMENT_ID: ${{ vars.VITE_GA_MEASUREMENT_ID }}
         run: |
+          # Latest v* tag. On the tag describe prints v0.2.75; later commits add -N-gSHA. Keep the tag.
+          described="$(git describe --tags --match 'v[0-9]*')"
+          VITE_APP_VERSION="${described%%-*}"
+          VITE_APP_VERSION="${VITE_APP_VERSION#v}"
+          VITE_APP_REVISION="${GITHUB_SHA:0:7}"
+          export VITE_APP_VERSION VITE_APP_REVISION
+          echo "VITE_APP_VERSION=${VITE_APP_VERSION}"
+          echo "VITE_APP_REVISION=${VITE_APP_REVISION}"
           VITE_GOOGLE_CLIENT_ID="$(bash ../scripts/google_client_id.sh)"
           export VITE_GOOGLE_CLIENT_ID
           echo "VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}"
