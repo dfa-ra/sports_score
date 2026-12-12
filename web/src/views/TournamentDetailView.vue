@@ -699,7 +699,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
           <CardsStandings :tables="standings" :places="hasQualify ? [] : advancingPlaces" :stage-of="hasQualify ? qualifyStage : undefined" />
           <QualifyLegend v-if="hasQualify" :marks="qualifyMarks" />
           <p v-else-if="advancingPlaces.length" class="legend"><i class="ice"></i> Выходят в плей-офф</p>
-          <p class="legend keys">И — игры, В — победы, Н — ничьи, П — поражения, О — очки</p>
+          <p class="legend keys">И — игры, <span class="keys-wdl">В — победы, Н — ничьи, П — поражения, </span>О — очки</p>
         </template>
       </div>
       <aside class="table-side">
@@ -953,7 +953,17 @@ async function exclude(team: { teamId: string; teamName?: string }) {
 .fig-skel { width: 4.2rem; height: 2.6rem; border-radius: 10px; background: rgba(255,255,255,0.12); }
 .fig-error { display: grid; gap: 0.4rem; justify-items: end; color: #fff; }
 .tab-card { background: #fff; border-radius: 18px; padding: 0.2rem 0.6rem 0; min-width: 0; max-width: 100%; }
-.table-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 0.85rem; align-items: start; min-width: 0; }
+.table-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 0.85rem;
+  align-items: start;
+  min-width: 0;
+  container-type: inline-size;
+  container-name: tourtable;
+  /* Rank, name (floor so it cannot hit 0), games, goals, points, form track. В/Н/П are out. */
+  --tour-table-compact-columns: calc(2.2rem + var(--standing-row-inset)) minmax(5rem, 1fr) 1.75rem 3.5rem 2rem var(--standing-form-track);
+}
 .card-block { background: #fff; border-radius: 18px; padding: 0.85rem 0.9rem 1rem; min-width: 0; overflow: hidden; }
 .table-side { display: grid; gap: 0.75rem; }
 .card-block header { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; color: var(--navy); }
@@ -993,6 +1003,7 @@ async function exclude(team: { teamId: string; teamName?: string }) {
   background: #d5dee8;
 }
 .legend { display: flex; align-items: center; gap: 0.4rem; color: var(--muted); font-size: 0.8rem; margin: 0.7rem 0 0; }
+.legend.keys { display: block; }
 .legend i.ice { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--ice); }
 .soon, .scorer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem; align-items: center; padding: 0.45rem 0; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .soon b, .scorer b { display: block; color: var(--navy); }
@@ -1187,7 +1198,31 @@ h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
   padding-left: 0;
   padding-right: 0;
 }
+@container tourtable (max-width: 890px) {
+  .table-skel .skel-line {
+    display: grid;
+    grid-template-columns: var(--tour-table-compact-columns);
+    gap: 0;
+    align-items: center;
+    justify-content: stretch;
+    height: 2.7rem;
+    min-height: 2.7rem;
+  }
+  .table-skel .skel-bar {
+    grid-column: 2;
+    width: 60%;
+    min-width: 2rem;
+    max-width: 9rem;
+    justify-self: start;
+  }
+  .table-skel .skel-form {
+    grid-column: 6;
+    justify-self: end;
+  }
+  .keys-wdl { display: none; }
+}
 @media (max-width: 720px) {
+  .keys-wdl { display: inline; }
   .table-skel .skel-line {
     display: grid;
     grid-template-columns: 22px 6px 24px 8px minmax(0, 1fr);

@@ -69,9 +69,9 @@ function clubName(row: { teamId?: string; teamName?: string }) {
           <span>#</span>
           <span>Команда</span>
           <span>И</span>
-          <span>В</span>
-          <span>Н</span>
-          <span>П</span>
+          <span class="stat">В</span>
+          <span class="stat">Н</span>
+          <span class="stat">П</span>
           <span>Мячи</span>
           <span>О</span>
           <span class="form-col"><span>Форма</span></span>
@@ -98,9 +98,9 @@ function clubName(row: { teamId?: string; teamName?: string }) {
             <b>{{ clubName(row) }}</b>
           </span>
           <span>{{ row.played }}</span>
-          <span>{{ row.wins }}</span>
-          <span>{{ row.draws }}</span>
-          <span>{{ row.losses }}</span>
+          <span class="stat">{{ row.wins }}</span>
+          <span class="stat">{{ row.draws }}</span>
+          <span class="stat">{{ row.losses }}</span>
           <span>{{ row.goalsFor }}:{{ row.goalsAgainst }}</span>
           <span class="pts">{{ row.points }}</span>
           <span class="form-col">
@@ -252,6 +252,25 @@ function clubName(row: { teamId?: string; teamName?: string }) {
   border: var(--q-stroke-width, 0px) solid var(--q-stroke, transparent);
 }
 .phone { display: none; }
+/* Section container is tourtable on the tournament table layout.
+   At most 890px: drop В/Н/П so the name keeps a floor and the 98px form stays whole. */
+@container tourtable (max-width: 890px) {
+  .desk {
+    grid-template-columns: var(--tour-table-compact-columns);
+  }
+  .desk .stat { display: none; }
+  .desk .pts {
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .desk .club b { min-width: 2rem; }
+  .desk .line.head > span:nth-child(2) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+}
 @media (max-width: 720px) {
   .desk { display: none; }
   .phone { display: grid; }
