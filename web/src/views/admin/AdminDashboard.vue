@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../../api/client'
 import { adminTabFromQuery, type AdminTab } from '../../lib/adminTabs'
+import { takeTournamentDeletedToast } from '../../lib/deleteTournament'
 import { labelOf, roleLabel } from '../../lib/format'
 import { apiError } from '../../lib/errors'
 import { loadAllReferees, refereeTitle } from '../../lib/referees'
@@ -68,6 +69,8 @@ const playerStats = ref<any[]>([])
 const error = ref('')
 const ok = ref('')
 const pending = ref(false)
+const toast = ref('')
+let toastTimer = 0
 const names = useTeamDirectory()
 
 const tabs = [
@@ -151,8 +154,24 @@ watch(tab, (value) => {
   if (value === 'statistics' && !playerStats.value.length && !teamStats.value.length) loadStats()
 })
 
-onMounted(load)
-onUnmounted(revokeGalleryPreviews)
+function showDeletedToast() {
+  const text = takeTournamentDeletedToast()
+  if (!text) return
+  toast.value = text
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+  }, 8000)
+}
+
+onMounted(() => {
+  showDeletedToast()
+  void load()
+})
+onUnmounted(() => {
+  window.clearTimeout(toastTimer)
+  revokeGalleryPreviews()
+})
 
 function revokeGalleryPreviews() {
   for (const url of Object.values(galleryPreviews.value)) {
@@ -397,6 +416,7 @@ async function deleteTeam(team: any) {
     </div>
     <p v-if="error" class="form-error">{{ error }}</p>
     <p v-if="ok" class="form-ok">{{ ok }}</p>
+    <p v-if="toast" class="toast" role="status">{{ toast }}</p>
 
     <div v-if="tab === 'users'" class="stack">
       <div class="panel" v-if="roleRequests.length">
@@ -634,5 +654,21 @@ h2 { font-size: 1.15rem; margin-bottom: 0.55rem; }
 .name, .pending { display: block; margin-top: 0.2rem; }
 @media (max-width: 860px) {
   .grid.two { grid-template-columns: 1fr; }
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  z-index: 40;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(28rem, calc(100% - 1.5rem));
+  color: var(--navy);
+  background: var(--success-soft);
+  border: 1px solid rgba(76, 180, 229, 0.3);
+  border-radius: 12px;
+  padding: 0.65rem 0.9rem;
+  font-weight: 750;
+  box-shadow: var(--shadow);
 }
 </style>
