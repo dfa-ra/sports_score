@@ -12,6 +12,7 @@ import {
   loginSubmitFailure,
   type LoginFieldErrors,
 } from '../lib/loginFields'
+import { googleClientId } from '../lib/googleIdentity'
 import { setPageMeta } from '../lib/pageMeta'
 import { safeInternalPath } from '../lib/redirect'
 
@@ -27,6 +28,7 @@ const router = useRouter()
 const route = useRoute()
 
 const passwordUpdated = computed(() => route.query.reset === '1')
+const showGoogle = ref(Boolean(googleClientId))
 
 function clearField(key: keyof LoginFieldErrors) {
   if (!fieldErrors.value[key]) return
@@ -84,6 +86,10 @@ onMounted(() => {
       </aside>
       <div class="card">
         <h1>Вход</h1>
+        <div v-if="showGoogle" class="google-block">
+          <GoogleSignInButton @success="onGoogle" @error="googleError = $event" @unavailable="showGoogle = false" />
+          <p class="or"><span>или</span></p>
+        </div>
         <form novalidate @submit.prevent="submit">
           <label class="field" :class="{ invalid: fieldErrors.email }">
             <span class="lbl">Email</span>
@@ -117,8 +123,6 @@ onMounted(() => {
           </button>
           <p v-if="networkError" class="net-error">{{ networkError }}</p>
         </form>
-        <p class="or"><span>или</span></p>
-        <GoogleSignInButton @success="onGoogle" @error="googleError = $event" />
         <p v-if="googleError" class="net-error">{{ googleError }}</p>
         <p class="create">Нет аккаунта? <RouterLink to="/register">Создать</RouterLink></p>
       </div>
@@ -150,7 +154,8 @@ onMounted(() => {
 .promo-logo { width: 92px; height: 92px; object-fit: contain; }
 .promo strong { display: block; font-family: var(--font-display); font-size: 1.35rem; letter-spacing: 0.03em; }
 .promo span { display: block; margin-top: 0.25rem; color: #c5d4ea; font-size: 0.85rem; }
-.card { padding: 1.6rem 1.4rem 1.3rem; display: grid; align-content: start; gap: 0.85rem; min-width: 0; }
+.card { padding: 1.6rem 1.4rem 1.3rem; display: grid; align-content: start; gap: 16px; min-width: 0; }
+.google-block { display: grid; gap: 16px; min-width: 0; }
 .card h1 { margin: 0; font-size: 1.8rem; }
 form { display: grid; gap: 0.7rem; min-width: 0; }
 .lbl { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: #7b8798; }

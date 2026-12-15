@@ -31,6 +31,7 @@ const router = useRouter()
 const needsPhoto = computed(() => roles.value.some((role) => role === 'PLAYER' || role === 'CAPTAIN' || role === 'REFEREE'))
 const hint = computed(() => passwordHint(password.value))
 const submitLocked = computed(() => pending.value || uploadingPhoto.value)
+const showGoogle = ref(Boolean(googleClientId))
 
 function hasRole(role: Role) {
   return roles.value.includes(role)
@@ -149,10 +150,11 @@ async function onGoogle(idToken: string) {
       <div class="page-title">
         <h1>Регистрация</h1>
       </div>
-      <div class="register-google">
-        <GoogleSignInButton @success="onGoogle" @error="error = $event" />
+      <div v-if="showGoogle" class="google-block">
+        <GoogleSignInButton @success="onGoogle" @error="error = $event" @unavailable="showGoogle = false" />
+        <p class="google-hint">Через Google — только болельщик</p>
+        <p class="or"><span>или</span></p>
       </div>
-      <p v-if="googleClientId" class="muted">Через Google — только болельщик</p>
       <form class="stack" novalidate @submit.prevent="submit">
         <label class="field" :class="{ invalid: fieldErrors.firstName }">Имя *
           <input v-model="firstName" maxlength="100" autocomplete="given-name" required @input="clearField('firstName')" />
@@ -230,8 +232,17 @@ async function onGoogle(idToken: string) {
 
 <style scoped>
 .auth-wrap { display: grid; place-items: center; min-height: calc(100vh - 170px); }
-.card { width: min(520px, 100%); border-radius: 28px 18px 24px 16px; }
-.register-google :deep(.google-host) { display: flex; justify-content: center; }
+/* Native GSI buttons stop at 400px. Keep the card content on that width so the button meets the fields. */
+.card { width: min(calc(400px + 24px + 2px), 100%); border-radius: 28px 18px 24px 16px; }
+.card.stack { gap: 16px; }
+.page-title { margin-bottom: 0; }
+.google-block { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.google-hint { margin: 8px 0 0; color: var(--muted); }
+.or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.6rem; margin: 16px 0 0; color: #8b97a8; font-size: 0.8rem; }
+.or::before, .or::after { content: ''; height: 1px; background: #e1e8f0; }
+@media (min-width: 721px) {
+  .card { width: min(calc(400px + 2.6rem + 2px), 100%); }
+}
 .role-pick { display: grid; gap: 0.7rem; }
 .role-card {
   text-align: left;

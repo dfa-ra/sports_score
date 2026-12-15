@@ -20,12 +20,60 @@ const registerButton = {
   shape: 'rectangular',
 }
 
-test('register centers the Google host and login keeps the shared full-width host', () => {
-  assert.match(registerSrc, /class="register-google"/)
-  assert.match(registerSrc, /\.register-google :deep\(\.google-host\) \{ display: flex; justify-content: center; \}/)
-  assert.doesNotMatch(loginSrc, /register-google|justify-content:\s*center/)
+function templateOf(src: string) {
+  const start = src.indexOf('<template>')
+  const end = src.indexOf('</template>')
+  assert.ok(start >= 0 && end > start)
+  return src.slice(start, end)
+}
+
+function assertOrder(src: string, markers: string[]) {
+  const template = templateOf(src)
+  let from = 0
+  for (const marker of markers) {
+    const at = template.indexOf(marker, from)
+    assert.ok(at >= 0, `missing ${marker}`)
+    from = at + marker.length
+  }
+}
+
+test('google sits above the form, full width, and a failed script hides the block', () => {
+  assertOrder(loginSrc, ['<h1>Вход</h1>', '<GoogleSignInButton', 'class="or"', '<form', 'to="/register"'])
+  assertOrder(registerSrc, [
+    '<h1>Регистрация</h1>',
+    '<GoogleSignInButton',
+    'Через Google — только болельщик',
+    'class="or"',
+    '<form',
+    'to="/login"',
+  ])
+  assert.match(loginSrc, /v-if="showGoogle"/)
+  assert.match(registerSrc, /v-if="showGoogle"/)
+  assert.match(loginSrc, /@unavailable="showGoogle = false"/)
+  assert.match(registerSrc, /@unavailable="showGoogle = false"/)
+  assert.match(loginSrc, /\.google-block \{ display: grid; gap: 16px; min-width: 0; \}/)
+  assert.match(loginSrc, /gap: 16px/)
+  assert.match(registerSrc, /\.card\.stack \{ gap: 16px; \}/)
+  assert.match(registerSrc, /\.google-hint \{ margin: 8px 0 0; color: var\(--muted\); \}/)
+  assert.match(registerSrc, /\.or \{[^}]*margin: 16px 0 0/)
+  assert.match(registerSrc, /width: min\(calc\(400px \+ 24px \+ 2px\), 100%\)/)
+  assert.match(registerSrc, /width: min\(calc\(400px \+ 2\.6rem \+ 2px\), 100%\)/)
+  assert.doesNotMatch(loginSrc, /Через Google/)
+  assert.doesNotMatch(loginSrc, /justify-content:\s*center/)
+  assert.doesNotMatch(registerSrc, /justify-content:\s*center|register-google/)
   assert.doesNotMatch(buttonSrc, /justify-content:\s*center/)
-  assert.match(buttonSrc, /\.google-host \{ min-height: 44px; width: 100%; \}/)
+  assert.match(buttonSrc, /\.google-host \{ min-height: 40px; width: 100%; \}/)
+  assert.match(buttonSrc, /message === GOOGLE_SIGN_IN_LOAD_ERROR/)
+  assert.match(buttonSrc, /emit\('unavailable'\)/)
+  assert.match(buttonSrc, /hidden\.value = true/)
+  assert.doesNotMatch(loginSrc, /Не удалось загрузить вход через Google/)
+  assert.doesNotMatch(registerSrc, /Не удалось загрузить вход через Google/)
+  const loadBranch = buttonSrc.slice(
+    buttonSrc.indexOf('if (message === GOOGLE_SIGN_IN_LOAD_ERROR)'),
+    buttonSrc.indexOf("emit('error', message)"),
+  )
+  assert.match(loadBranch, /hideGoogle\(\)/)
+  assert.doesNotMatch(loadBranch, /emit\('error'/)
 })
 
 test('login renders the native button and the homemade one is gone', () => {
