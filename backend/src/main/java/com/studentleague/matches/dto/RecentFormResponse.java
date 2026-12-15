@@ -1,5 +1,6 @@
 package com.studentleague.matches.dto;
 
+import com.studentleague.matches.domain.ForfeitSide;
 import com.studentleague.matches.domain.MatchStatus;
 
 import java.time.Instant;
@@ -19,6 +20,8 @@ public record RecentFormResponse(
         int homeScore,
         int awayScore,
         Instant scheduledAt,
-        MatchStatus status
+        MatchStatus status,
+        Instant startedAt,
+        ForfeitSide forfeit
 ) {
 }

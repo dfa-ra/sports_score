@@ -1,41 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { googleClientId, loadGoogleIdentityScript } from '../lib/googleIdentity'
+import { googleClientId, mountGoogleSignInButton } from '../lib/googleIdentity'
 
 const emit = defineEmits<{ success: [idToken: string]; error: [message: string] }>()
 const host = ref<HTMLElement | null>(null)
 
-onMounted(async () => {
-  if (!googleClientId || !host.value) return
-  try {
-    await loadGoogleIdentityScript()
-    const api = window.google?.accounts?.id
-    if (!api || !host.value) {
-      emit('error', 'Не удалось загрузить вход через Google.')
-      return
-    }
-    api.initialize({
-      client_id: googleClientId,
-      callback: (response) => {
-        if (!response.credential) {
-          emit('error', 'Не удалось войти через Google.')
-          return
-        }
-        emit('success', response.credential)
-      },
-    })
-    const width = Math.min(400, Math.max(240, host.value.clientWidth || 320))
-    api.renderButton(host.value, {
-      type: 'standard',
-      theme: 'outline',
-      size: 'large',
-      text: 'signin_with',
-      shape: 'rectangular',
-      width,
-    })
-  } catch {
-    emit('error', 'Не удалось загрузить вход через Google.')
-  }
+onMounted(() => {
+  const parent = host.value
+  if (!googleClientId || !parent) return
+  void mountGoogleSignInButton(parent, {
+    onSuccess: (idToken) => emit('success', idToken),
+    onError: (message) => emit('error', message),
+  })
 })
 </script>
 
@@ -44,5 +20,5 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.google-host { min-height: 44px; }
+.google-host { min-height: 44px; width: 100%; }
 </style>

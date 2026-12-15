@@ -1,6 +1,7 @@
 package com.studentleague.players.service;
 
 import com.studentleague.common.exception.ApiException;
+import com.studentleague.matches.clock.PlayingTime;
 import com.studentleague.matches.domain.MatchEventType;
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.entity.Match;
@@ -10,6 +11,7 @@ import com.studentleague.matches.repository.MatchEventRepository;
 import com.studentleague.matches.repository.MatchLineupPlayerRepository;
 import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.matches.scoring.OwnGoals;
+import com.studentleague.players.RegisteredNameQuery;
 import com.studentleague.players.dto.PlayerCardResponse;
 import com.studentleague.players.dto.PlayerProfileRequest;
 import com.studentleague.players.dto.PlayerProfileResponse;
@@ -22,6 +24,7 @@ import com.studentleague.teams.repository.TeamMemberRepository;
 import com.studentleague.teams.repository.TeamRepository;
 import com.studentleague.tournaments.entity.Tournament;
 import com.studentleague.tournaments.repository.TournamentRepository;
+import com.studentleague.security.UserPrincipal;
 import com.studentleague.users.domain.Role;
 import com.studentleague.users.entity.User;
 import com.studentleague.users.repository.UserRepository;
@@ -34,6 +37,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -83,7 +88,7 @@ public class PlayerService {
     @Transactional
     public PlayerProfileResponse createOrUpdateMyProfile(UUID userId, PlayerProfileRequest request) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> ApiException.notFound("User not found"));
+                .orElseThrow(() -> ApiException.notFound("Пользователь не найден"));
 
         PlayerProfile existing = playerProfileRepository.findByUserId(userId).orElse(null);
         boolean alreadyPlayer = roleService.hasApproved(userId, Role.PLAYER)
@@ -91,6 +96,7 @@ public class PlayerService {
                 || roleService.hasApproved(userId, Role.ADMIN);
         boolean promote = false;
         if (!alreadyPlayer && (existing == null || completeRegistration(request))) {
+            roleService.requireNoPending(userId, Role.PLAYER);
             requirePlayerRegistration(request, existing, user);
             promote = true;
         }
@@ -117,25 +123,26 @@ public class PlayerService {
     }
 
     @Transactional(readOnly = true)
-    public PlayerProfileResponse getById(UUID id) {
-        return toResponse(requireProfile(id));
+    public PlayerProfileResponse getById(UUID id, UserPrincipal principal) {
+        PlayerProfile profile = requireProfile(id);
+        return toResponse(profile, null, false, viewerMaySeeBirthDate(profile, principal));
     }
 
     @Transactional(readOnly = true)
     public PlayerProfileResponse getMyProfile(UUID userId) {
         PlayerProfile profile = playerProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> ApiException.notFound("Player profile not found"));
+                .orElseThrow(() -> ApiException.notFound("Профиль игрока не найден"));
         return toResponse(profile);
     }
 
     @Transactional(readOnly = true)
-    public Page<PlayerProfileResponse> list(String query, UUID teamId, Pageable pageable) {
+    public Page<PlayerProfileResponse> list(String query, UUID teamId, UUID tournamentId, Pageable pageable) {
         Pageable limited = PageRequest.of(
                 Math.max(pageable.getPageNumber(), 0),
                 Math.min(Math.max(pageable.getPageSize(), 1), 12),
                 pageable.getSort().isSorted() ? pageable.getSort() : Sort.by("lastName")
         );
-        String q = query == null ? "" : query.trim();
+        String q = RegisteredNameQuery.collapse(query);
         if (q.length() < 2 && teamId == null) {
             return new PageImpl<>(List.of(), limited, 0);
         }
@@ -145,27 +152,26 @@ public class PlayerService {
                     .toList();
             List<PlayerProfile> profiles = playerProfileRepository.findAllById(memberIds);
             if (q.length() >= 2) {
-                String needle = q.toLowerCase();
                 profiles = profiles.stream()
-                        .filter(profile -> contains(profile.getFirstName(), needle)
-                                || contains(profile.getLastName(), needle))
+                        .filter(profile -> RegisteredNameQuery.matches(profile.getFirstName(), profile.getLastName(), q))
                         .toList();
+            }
+            if (tournamentId != null) {
+                var allowed = playerProfileRepository.findAll(RegisteredNameQuery.inTournament(tournamentId)).stream()
+                        .map(PlayerProfile::getId)
+                        .collect(Collectors.toSet());
+                profiles = profiles.stream().filter(profile -> allowed.contains(profile.getId())).toList();
             }
             int from = Math.min(limited.getPageNumber() * limited.getPageSize(), profiles.size());
             int to = Math.min(from + limited.getPageSize(), profiles.size());
             return new PageImpl<>(toResponses(profiles.subList(from, to)), limited, profiles.size());
         }
-        Page<PlayerProfile> page = playerProfileRepository
-                .findByLastNameContainingIgnoreCaseOrFirstNameContainingIgnoreCase(q, q, limited);
+        Page<PlayerProfile> page = playerProfileRepository.findAll(RegisteredNameQuery.matching(q, tournamentId), limited);
         return new PageImpl<>(toResponses(page.getContent()), limited, page.getTotalElements());
     }
 
-    private static boolean contains(String value, String query) {
-        return value != null && value.toLowerCase().contains(query);
-    }
-
     @Transactional(readOnly = true)
-    public PlayerCardResponse getPublicCard(UUID playerId) {
+    public PlayerCardResponse getPublicCard(UUID playerId, UserPrincipal principal) {
         PlayerProfile profile = requireProfile(playerId);
         List<TeamMember> memberships = teamMemberRepository.findByPlayerIdAndStatus(playerId, TeamMemberStatus.ACTIVE);
         List<PlayerCardResponse.TeamSummary> captainTeams = teamRepository
@@ -196,7 +202,7 @@ public class PlayerService {
                 avatarOf(profile),
                 profile.getJerseyNumber(),
                 profile.getPosition(),
-                profile.getDateOfBirth(),
+                birthDateForViewer(profile, principal),
                 teamSummary,
                 captainTeams,
                 statistics,
@@ -277,7 +283,7 @@ public class PlayerService {
 
         List<Match> matches = matchRepository.findAllById(matchIds).stream()
                 .filter(match -> match.getStatus() == MatchStatus.FINISHED || match.getStatus() == MatchStatus.LIVE)
-                .sorted(Comparator.comparing(Match::getScheduledAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .sorted(Comparator.comparing(PlayerService::publicMatchInstant, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(50)
                 .toList();
 
@@ -315,11 +321,9 @@ public class PlayerService {
             int assists = 0;
             int yellowCards = 0;
             int redCards = 0;
-            Integer lastMinute = null;
+            boolean forfeited = com.studentleague.matches.domain.ForfeitRules.active(match);
+            if (!forfeited) {
             for (MatchEvent event : events) {
-                if (event.getGameTime() != null) {
-                    lastMinute = event.getGameTime();
-                }
                 if (playerId.equals(event.getPlayerId())) {
                     switch (event.getEventType()) {
                         case GOAL -> {
@@ -340,7 +344,8 @@ public class PlayerService {
                     assists++;
                 }
             }
-            if (stoodInGoal(match, playerId, teamId, position)) {
+            }
+            if (!forfeited && stoodInGoal(match, playerId, teamId, position)) {
                 sheets.relevant = true;
                 int conceded = home ? nz(match.getAwayScore()) : nz(match.getHomeScore());
                 if (match.getStatus() == MatchStatus.FINISHED && conceded == 0) {
@@ -351,6 +356,7 @@ public class PlayerService {
             history.add(new PlayerCardResponse.MatchHistoryItem(
                     match.getId(),
                     match.getScheduledAt(),
+                    match.getStartedAt(),
                     tournament == null ? null : tournament.getName(),
                     homeName,
                     awayName,
@@ -366,7 +372,15 @@ public class PlayerService {
                     assists,
                     yellowCards,
                     redCards,
-                    minutesPlayed(match, lineup, lastMinute)
+                    forfeited ? null : PlayingTime.minutesPlayed(
+                            match,
+                            lineup != null && lineup.isStarter(),
+                            playerId,
+                            events,
+                            Instant.now()
+                    ),
+                    match.getForfeit().value(),
+                    match.getForfeitReason() == null ? null : match.getForfeitReason().value()
             ));
         }
         return history;
@@ -403,6 +417,9 @@ public class PlayerService {
         }
         int scored = home ? match.getHomeScore() : match.getAwayScore();
         int conceded = home ? match.getAwayScore() : match.getHomeScore();
+        if (com.studentleague.matches.domain.ForfeitRules.mutual(match)) {
+            return "LOSS";
+        }
         if (scored > conceded) {
             return "WIN";
         }
@@ -410,21 +427,6 @@ public class PlayerService {
             return "LOSS";
         }
         return "DRAW";
-    }
-
-    private static Integer minutesPlayed(Match match, MatchLineupPlayer lineup, Integer lastEventMinute) {
-        if (lineup != null && lineup.isStarter() && match.getGameTimeSeconds() != null) {
-            return Math.max(1, match.getGameTimeSeconds() / 60);
-        }
-        if (lineup != null && lineup.isStarter()) {
-            return 40;
-        }
-        if (lastEventMinute == null) {
-            return null;
-        }
-        // Stored game time is seconds from kickoff once it reaches two minutes.
-        // Smaller legacy values were sometimes a bare minute and stay as typed.
-        return lastEventMinute >= 120 ? lastEventMinute / 60 : lastEventMinute;
     }
 
     private static final class CleanSheetTally {
@@ -446,7 +448,7 @@ public class PlayerService {
 
     private PlayerProfile requireProfile(UUID id) {
         return playerProfileRepository.findById(id)
-                .orElseThrow(() -> ApiException.notFound("Player not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок не найден"));
     }
 
     private void apply(PlayerProfile profile, PlayerProfileRequest request) {
@@ -475,15 +477,20 @@ public class PlayerService {
                         .filter(user -> hasText(user.getPhotoUrl()))
                         .collect(Collectors.toMap(User::getId, User::getPhotoUrl, (a, b) -> a));
         return profiles.stream()
-                .map(profile -> toResponse(profile, photos.get(profile.getUserId()), true))
+                .map(profile -> toResponse(profile, photos.get(profile.getUserId()), true, false))
                 .toList();
     }
 
     private PlayerProfileResponse toResponse(PlayerProfile profile) {
-        return toResponse(profile, null, false);
+        return toResponse(profile, null, false, true);
     }
 
-    private PlayerProfileResponse toResponse(PlayerProfile profile, String fallbackPhoto, boolean photoResolved) {
+    private PlayerProfileResponse toResponse(
+            PlayerProfile profile,
+            String fallbackPhoto,
+            boolean photoResolved,
+            boolean includeBirthDate
+    ) {
         String avatar = hasText(profile.getAvatarUrl()) ? profile.getAvatarUrl() : fallbackPhoto;
         if (!photoResolved && !hasText(avatar)) {
             avatar = avatarOf(profile);
@@ -494,12 +501,30 @@ public class PlayerService {
                 profile.getFirstName(),
                 profile.getLastName(),
                 profile.getDisplayName(),
-                profile.getDateOfBirth(),
+                includeBirthDate ? profile.getDateOfBirth() : null,
                 avatar,
                 profile.getJerseyNumber(),
                 profile.getPosition(),
                 profile.getBio()
         );
+    }
+
+    private static LocalDate birthDateForViewer(PlayerProfile profile, UserPrincipal principal) {
+        if (!viewerMaySeeBirthDate(profile, principal)) {
+            return null;
+        }
+        return profile.getDateOfBirth();
+    }
+
+    /** Full birth date stays with the player and admins. The public card and directory do not publish it. */
+    private static boolean viewerMaySeeBirthDate(PlayerProfile profile, UserPrincipal principal) {
+        if (principal == null || profile.getDateOfBirth() == null) {
+            return false;
+        }
+        if (principal.hasRole(Role.ADMIN)) {
+            return true;
+        }
+        return profile.getUserId() != null && profile.getUserId().equals(principal.getId());
     }
 
     private String avatarOf(PlayerProfile profile) {
@@ -519,6 +544,19 @@ public class PlayerService {
                 && hasText(request.displayName())
                 && request.jerseyNumber() != null
                 && hasText(request.position());
+    }
+
+    /**
+     * Same public match date as the site: actual start once the match has started, otherwise the schedule.
+     */
+    private static Instant publicMatchInstant(Match match) {
+        if (match.getStartedAt() != null && (match.getStatus() == MatchStatus.LIVE
+                || match.getStatus() == MatchStatus.PAUSED
+                || match.getStatus() == MatchStatus.FINISHED
+                || match.getStatus() == MatchStatus.CANCELLED)) {
+            return match.getStartedAt();
+        }
+        return match.getScheduledAt();
     }
 
     private static void requirePlayerRegistration(PlayerProfileRequest request, PlayerProfile existing, User user) {

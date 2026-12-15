@@ -6,9 +6,15 @@ import com.studentleague.matches.dto.MatchResponse;
 import com.studentleague.matches.entity.Match;
 import com.studentleague.matches.entity.MatchEvent;
 import com.studentleague.matches.repository.MatchEventRepository;
+import com.studentleague.matches.repository.PenaltyKickRepository;
 import com.studentleague.players.entity.PlayerProfile;
 import com.studentleague.players.repository.PlayerProfileRepository;
 import com.studentleague.sports.repository.SportRepository;
+import com.studentleague.teams.entity.Team;
+import com.studentleague.teams.repository.TeamRepository;
+import com.studentleague.tournaments.entity.Tournament;
+import com.studentleague.tournaments.repository.PlayoffSlotRepository;
+import com.studentleague.tournaments.repository.TournamentRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -36,6 +42,18 @@ class MatchMapperListFieldsTest {
     @Mock
     MatchEventRepository matchEventRepository;
 
+    @Mock
+    PenaltyKickRepository penaltyKickRepository;
+
+    @Mock
+    TeamRepository teamRepository;
+
+    @Mock
+    TournamentRepository tournamentRepository;
+
+    @Mock
+    PlayoffSlotRepository playoffSlotRepository;
+
     @Test
     void responseCarriesLastGoalScorerAndMinute() {
         UUID matchId = UUID.randomUUID();
@@ -59,12 +77,27 @@ class MatchMapperListFieldsTest {
                 .thenReturn(List.of(goal));
         when(playerProfileRepository.findAllById(any())).thenReturn(List.of(player));
 
+        UUID homeId = UUID.randomUUID();
+        UUID awayId = UUID.randomUUID();
+        UUID tournamentId = UUID.randomUUID();
+        Team home = new Team();
+        home.setId(homeId);
+        home.setName("Физтех");
+        Team away = new Team();
+        away.setId(awayId);
+        away.setName("Юристы");
+        Tournament tournament = new Tournament();
+        tournament.setId(tournamentId);
+        tournament.setName("Студенческий кубок");
+        when(teamRepository.findAllById(any())).thenReturn(List.of(home, away));
+        when(tournamentRepository.findAllById(any())).thenReturn(List.of(tournament));
+
         Match match = new Match();
         match.setId(matchId);
-        match.setTournamentId(UUID.randomUUID());
+        match.setTournamentId(tournamentId);
         match.setSportId(UUID.randomUUID());
-        match.setHomeTeamId(UUID.randomUUID());
-        match.setAwayTeamId(UUID.randomUUID());
+        match.setHomeTeamId(homeId);
+        match.setAwayTeamId(awayId);
         match.setScheduledAt(Instant.parse("2026-09-30T12:00:00Z"));
         match.setStatus(MatchStatus.LIVE);
         match.setHomeScore(1);
@@ -74,12 +107,25 @@ class MatchMapperListFieldsTest {
         match.setPeriodCount(2);
         match.setPeriodLengthSeconds(20 * 60);
 
-        MatchMapper mapper = new MatchMapper(sportRepository, playerProfileRepository, matchEventRepository);
+        MatchMapper mapper = new MatchMapper(
+                sportRepository,
+                playerProfileRepository,
+                matchEventRepository,
+                penaltyKickRepository,
+                teamRepository,
+                tournamentRepository,
+                playoffSlotRepository
+        );
         MatchResponse response = mapper.toResponse(match);
 
         assertThat(response.lastGoalScorer()).isEqualTo("Соколова Анна");
         assertThat(response.minute()).isEqualTo(3);
         assertThat(response.homeScore()).isEqualTo(1);
         assertThat(response.playerOfTheMatch()).isNull();
+        assertThat(response.homeTeamName()).isEqualTo("Физтех");
+        assertThat(response.awayTeamName()).isEqualTo("Юристы");
+        assertThat(response.tournamentName()).isEqualTo("Студенческий кубок");
+        assertThat(response.thirdPlace()).isFalse();
+        assertThat(response.stageLabel()).isNull();
     }
 }

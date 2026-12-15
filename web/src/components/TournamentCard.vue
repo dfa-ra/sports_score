@@ -14,6 +14,7 @@ const props = defineProps<{
     seasonYear?: number
     startDate?: string | null
     endDate?: string | null
+    competitionStage?: string | null
   }
   sportName?: string
 }>()
@@ -29,12 +30,10 @@ const showApply = computed(() =>
   && (!auth.isAuthenticated || auth.hasRole('CAPTAIN') || auth.canManageLeague)
 )
 const meta = computed(() => {
-  const parts = [
-    props.sportName,
-    props.tournament.seasonYear ? `сезон ${props.tournament.seasonYear}` : '',
-    labelOf(formatLabel, props.tournament.format, ''),
-  ].filter(Boolean)
-  return parts.join(' · ')
+  const raw = (props.sportName || '').trim()
+  const sport = raw === 'Футбол' ? 'Футзал' : raw
+  const format = labelOf(formatLabel, props.tournament.format, '')
+  return [sport, format].filter(Boolean).join(' · ')
 })
 const dates = computed(() => formatDateRange(props.tournament.startDate, props.tournament.endDate))
 
@@ -52,7 +51,7 @@ function apply(event: Event) {
 <template>
   <article class="panel tournament-card rise">
     <RouterLink class="body" :to="`/tournaments/${tournament.id}`">
-      <StatusBadge :status="tournament.status" />
+      <StatusBadge :status="tournament.status" scope="tournament" />
       <h2>{{ tournament.name }}</h2>
       <p v-if="meta">{{ meta }}</p>
       <p v-if="dates" class="dates">{{ dates }}</p>

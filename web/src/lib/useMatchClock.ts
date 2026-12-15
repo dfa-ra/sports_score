@@ -1,4 +1,5 @@
 import { computed, onMounted, onUnmounted, ref, type Ref } from 'vue'
+import { eventMinute } from './matchMinute'
 
 export function useMatchClock(match: Ref<any>) {
   const now = ref(Date.now())
@@ -29,6 +30,10 @@ export function useMatchClock(match: Ref<any>) {
 
   const remaining = computed(() => Math.max(0, cap.value - elapsed.value))
   const expired = computed(() => remaining.value <= 0 && (match.value?.status === 'LIVE' || match.value?.status === 'PAUSED'))
+  const kickoff = computed(() => {
+    const period = Math.max(1, Number(match.value?.period) || 1)
+    return (period - 1) * cap.value + elapsed.value
+  })
 
   /** Same kickoff minute as the match list. The pad still uses the hall countdown. */
   const minute = computed(() => {
@@ -37,8 +42,8 @@ export function useMatchClock(match: Ref<any>) {
     if (current.status !== 'LIVE' && current.status !== 'PAUSED') return null
     if (current.period == null && current.gameTimeSeconds == null && current.clockRunningSince == null) return null
     const period = Math.max(1, Number(current.period) || 1)
-    return Math.floor(((period - 1) * cap.value + elapsed.value) / 60)
+    return eventMinute((period - 1) * cap.value + elapsed.value, period, cap.value)
   })
 
-  return { elapsed, remaining, expired, cap, minute }
+  return { elapsed, remaining, expired, cap, kickoff, minute }
 }

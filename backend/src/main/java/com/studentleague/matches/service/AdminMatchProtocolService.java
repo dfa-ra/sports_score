@@ -2,6 +2,7 @@ package com.studentleague.matches.service;
 
 import com.studentleague.common.exception.ApiException;
 import com.studentleague.matches.clock.MatchClock;
+import com.studentleague.matches.domain.ForfeitRules;
 import com.studentleague.matches.domain.MatchEventType;
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.dto.AdminCreateMatchEventRequest;
@@ -13,10 +14,13 @@ import com.studentleague.matches.entity.MatchEvent;
 import com.studentleague.matches.live.LiveMatchPublisher;
 import com.studentleague.matches.repository.MatchEventRepository;
 import com.studentleague.matches.repository.MatchRepository;
+import com.studentleague.matches.repository.PenaltyKickRepository;
 import com.studentleague.matches.scoring.OwnGoals;
 import com.studentleague.players.repository.PlayerProfileRepository;
+import com.studentleague.tournaments.service.PlayoffService;
 import com.studentleague.teams.domain.TeamMemberStatus;
 import com.studentleague.teams.repository.TeamMemberRepository;
+import com.studentleague.tournaments.service.TournamentRosterGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +52,9 @@ public class AdminMatchProtocolService {
     private final MatchScoreService matchScoreService;
     private final MatchMapper matchMapper;
     private final LiveMatchPublisher liveMatchPublisher;
+    private final PlayoffService playoffService;
+    private final TournamentRosterGuard tournamentRosterGuard;
+    private final PenaltyKickRepository penaltyKickRepository;
 
     public AdminMatchProtocolService(
             MatchRepository matchRepository,
@@ -56,7 +63,10 @@ public class AdminMatchProtocolService {
             TeamMemberRepository teamMemberRepository,
             MatchScoreService matchScoreService,
             MatchMapper matchMapper,
-            LiveMatchPublisher liveMatchPublisher
+            LiveMatchPublisher liveMatchPublisher,
+            PlayoffService playoffService,
+            TournamentRosterGuard tournamentRosterGuard,
+            PenaltyKickRepository penaltyKickRepository
     ) {
         this.matchRepository = matchRepository;
         this.matchEventRepository = matchEventRepository;
@@ -65,6 +75,9 @@ public class AdminMatchProtocolService {
         this.matchScoreService = matchScoreService;
         this.matchMapper = matchMapper;
         this.liveMatchPublisher = liveMatchPublisher;
+        this.playoffService = playoffService;
+        this.tournamentRosterGuard = tournamentRosterGuard;
+        this.penaltyKickRepository = penaltyKickRepository;
     }
 
     @Transactional
@@ -77,11 +90,12 @@ public class AdminMatchProtocolService {
             throw ApiException.badRequest("Укажите команду этого матча");
         }
         playerProfileRepository.findById(request.playerId())
-                .orElseThrow(() -> ApiException.notFound("Player not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок не найден"));
         if (!teamMemberRepository.existsByTeamIdAndPlayerIdAndStatus(
                 request.teamId(), request.playerId(), TeamMemberStatus.ACTIVE)) {
             throw ApiException.badRequest("Игрок не в заявке этой команды");
         }
+        tournamentRosterGuard.rejectAppearanceForSecondClub(match.getTournamentId(), request.teamId(), request.playerId());
 
         MatchEvent event = new MatchEvent();
         event.setMatchId(matchId);
@@ -125,18 +139,45 @@ public class AdminMatchProtocolService {
         Match match = requireEditableMatch(matchId);
         MatchEvent event = requireEvent(matchId, eventId);
         if (event.isVoided()) {
-            throw ApiException.conflict("Event already voided");
+            throw ApiException.conflict("Событие уже убрано из протокола");
         }
         event.setVoided(true);
         event.setVoidedAt(Instant.now());
-        matchEventRepository.save(event);
+        matchEventRepository.saveAndFlush(event);
+        if (event.getEventType() == MatchEventType.GOAL) {
+            matchScoreService.apply(match);
+            rejectPlayoffDrawWithoutShootout(match);
+        }
         return publish(match, event, "MATCH_EVENT_VOIDED");
+    }
+
+    /**
+     * A finished playoff match cannot be left drawn by cancelling a goal
+     * unless a penalty shootout is already stored. The caller rolls back,
+     * so the protocol and the next-round slot stay as they were.
+     * Group-stage draws are unchanged: they have no bracket round.
+     */
+    private void rejectPlayoffDrawWithoutShootout(Match match) {
+        if (match.getStatus() != MatchStatus.FINISHED || match.getBracketRound() == null) {
+            return;
+        }
+        if (match.getHomeScore() != match.getAwayScore()) {
+            return;
+        }
+        if (!penaltyKickRepository.findByMatchIdOrderByKickOrderAsc(match.getId()).isEmpty()) {
+            return;
+        }
+        throw ApiException.conflict("После отмены гола будет ничья: сначала задайте серию пенальти");
     }
 
     private MatchEventResponse publish(Match match, MatchEvent event, String type) {
         matchEventRepository.flush();
         matchScoreService.apply(match);
-        MatchResponse matchResponse = matchMapper.toResponse(matchRepository.saveAndFlush(match));
+        matchRepository.saveAndFlush(match);
+        if (match.getStatus() == MatchStatus.FINISHED) {
+            playoffService.advance(match);
+        }
+        MatchResponse matchResponse = matchMapper.toResponse(match);
         MatchEventResponse eventResponse = matchMapper.toEventResponse(event);
         liveMatchPublisher.publishMatchUpdate(matchResponse, eventResponse, type);
         return eventResponse;
@@ -147,7 +188,7 @@ public class AdminMatchProtocolService {
             throw ApiException.conflict("Событие уже убрано из протокола");
         }
         if (event.getEventType() != MatchEventType.GOAL) {
-            throw ApiException.badRequest("Забившего и ассистента можно менять только у гола");
+            throw ApiException.badRequest("Забившего и того, кто отдал передачу, можно менять только у гола");
         }
         if (request.playerId() == null) {
             throw ApiException.badRequest("Укажите забившего");
@@ -161,7 +202,7 @@ public class AdminMatchProtocolService {
             return;
         }
         if (assistId.equals(request.playerId())) {
-            throw ApiException.badRequest("Ассистент и забивший — разные игроки");
+            throw ApiException.badRequest("Тот, кто отдал передачу, и забивший — разные игроки");
         }
         teamOf(match, assistId, scorerTeam);
         event.setSecondaryPlayerId(assistId);
@@ -180,7 +221,7 @@ public class AdminMatchProtocolService {
     /** Scorer or assist must already play for one of the two clubs. The goal's team follows the scorer. */
     private UUID teamOf(Match match, UUID playerId, UUID preferredTeamId) {
         playerProfileRepository.findById(playerId)
-                .orElseThrow(() -> ApiException.notFound("Player not found"));
+                .orElseThrow(() -> ApiException.notFound("Игрок не найден"));
         boolean home = teamMemberRepository.existsByTeamIdAndPlayerIdAndStatus(
                 match.getHomeTeamId(), playerId, TeamMemberStatus.ACTIVE);
         boolean away = teamMemberRepository.existsByTeamIdAndPlayerIdAndStatus(
@@ -188,18 +229,29 @@ public class AdminMatchProtocolService {
         if (!home && !away) {
             throw ApiException.badRequest("Игрок не в заявке команд этого матча");
         }
+        UUID side;
         if (home && away
                 && preferredTeamId != null
                 && (preferredTeamId.equals(match.getHomeTeamId()) || preferredTeamId.equals(match.getAwayTeamId()))) {
-            return preferredTeamId;
+            side = preferredTeamId;
+        } else {
+            side = home ? match.getHomeTeamId() : match.getAwayTeamId();
         }
-        return home ? match.getHomeTeamId() : match.getAwayTeamId();
+        tournamentRosterGuard.rejectAppearanceForSecondClub(match.getTournamentId(), side, playerId);
+        return side;
     }
 
     private void applyMinute(Match match, MatchEvent event, int minute) {
         // The admin types the match minute from kickoff — the same number the
         // public overview prints. 18 on a 2×15 match is 18:00, not 3:00 left.
-        event.setGameTime(Math.max(0, minute) * 60);
+        // 16' of a 2×15 is the first minute of the second half and stays valid.
+        if (minute < 0) {
+            throw ApiException.badRequest("Минута не может быть отрицательной");
+        }
+        if (minute > MatchClock.maxProtocolMinute(match)) {
+            throw ApiException.badRequest("Минута больше длительности матча");
+        }
+        event.setGameTime(minute * 60);
         event.setPeriod(periodFor(match, minute));
     }
 
@@ -216,18 +268,21 @@ public class AdminMatchProtocolService {
 
     private Match requireEditableMatch(UUID matchId) {
         Match match = matchRepository.findById(matchId)
-                .orElseThrow(() -> ApiException.notFound("Match not found"));
+                .orElseThrow(() -> ApiException.notFound("Матч не найден"));
         if (!EDITABLE_STATUS.contains(match.getStatus())) {
             throw ApiException.conflict("Протокол этого матча закрыт");
+        }
+        if (ForfeitRules.active(match)) {
+            throw ApiException.conflict("Сначала отмените техническое поражение");
         }
         return match;
     }
 
     private MatchEvent requireEvent(UUID matchId, UUID eventId) {
         MatchEvent event = matchEventRepository.findById(eventId)
-                .orElseThrow(() -> ApiException.notFound("Match event not found"));
+                .orElseThrow(() -> ApiException.notFound("Событие матча не найдено"));
         if (!matchId.equals(event.getMatchId())) {
-            throw ApiException.badRequest("Event does not belong to this match");
+            throw ApiException.badRequest("Событие не относится к этому матчу");
         }
         return event;
     }

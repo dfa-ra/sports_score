@@ -13,6 +13,7 @@ import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.security.UserPrincipal;
 import com.studentleague.teams.domain.TeamMemberStatus;
 import com.studentleague.teams.repository.TeamMemberRepository;
+import com.studentleague.tournaments.service.TournamentRosterGuard;
 import com.studentleague.users.domain.Role;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,7 @@ public class MatchGoalkeeperService {
     private final TeamMemberRepository teamMemberRepository;
     private final MatchMapper matchMapper;
     private final StandingsBoardCache standingsBoardCache;
+    private final TournamentRosterGuard tournamentRosterGuard;
 
     public MatchGoalkeeperService(
             MatchRepository matchRepository,
@@ -43,7 +45,8 @@ public class MatchGoalkeeperService {
             MatchLineupPlayerRepository lineupRepository,
             TeamMemberRepository teamMemberRepository,
             MatchMapper matchMapper,
-            StandingsBoardCache standingsBoardCache
+            StandingsBoardCache standingsBoardCache,
+            TournamentRosterGuard tournamentRosterGuard
     ) {
         this.matchRepository = matchRepository;
         this.matchRefereeRepository = matchRefereeRepository;
@@ -51,27 +54,36 @@ public class MatchGoalkeeperService {
         this.teamMemberRepository = teamMemberRepository;
         this.matchMapper = matchMapper;
         this.standingsBoardCache = standingsBoardCache;
+        this.tournamentRosterGuard = tournamentRosterGuard;
     }
 
     @Transactional
     public MatchResponse setByReferee(UserPrincipal principal, UUID matchId, SetMatchGoalkeeperRequest request) {
         if (!principal.hasAnyRole(Role.REFEREE, Role.ADMIN)) {
-            throw ApiException.forbidden("Referee role required");
+            throw ApiException.forbidden("Нужна роль судьи");
         }
         Match match = matchRepository.findById(matchId)
-                .orElseThrow(() -> ApiException.notFound("Match not found"));
+                .orElseThrow(() -> ApiException.notFound("Матч не найден"));
         boolean assigned = matchRefereeRepository.existsByMatchIdAndRefereeId(matchId, principal.getId());
         if (!assigned && !principal.hasRole(Role.ADMIN)) {
-            throw ApiException.forbidden("Referee is not assigned to this match");
+            throw ApiException.forbidden("Судья не назначен на этот матч");
         }
+        requireTeam(request);
         return apply(match, request);
     }
 
     @Transactional
     public MatchResponse setByAdmin(UUID matchId, SetMatchGoalkeeperRequest request) {
         Match match = matchRepository.findById(matchId)
-                .orElseThrow(() -> ApiException.notFound("Match not found"));
+                .orElseThrow(() -> ApiException.notFound("Матч не найден"));
+        requireTeam(request);
         return apply(match, request);
+    }
+
+    private static void requireTeam(SetMatchGoalkeeperRequest request) {
+        if (request == null || request.teamId() == null) {
+            throw ApiException.badRequest("Укажите команду");
+        }
     }
 
     private MatchResponse apply(Match match, SetMatchGoalkeeperRequest request) {
@@ -85,6 +97,9 @@ public class MatchGoalkeeperService {
         UUID playerId = request.playerId();
         if (playerId != null && !onTeam(match, teamId, playerId)) {
             throw ApiException.badRequest("Вратарь должен быть в составе этой команды");
+        }
+        if (playerId != null) {
+            tournamentRosterGuard.rejectAppearanceForSecondClub(match.getTournamentId(), teamId, playerId);
         }
         if (teamId.equals(match.getHomeTeamId())) {
             match.setHomeGoalkeeperId(playerId);

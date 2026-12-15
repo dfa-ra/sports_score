@@ -7,7 +7,7 @@ import { useTournamentApply } from '../lib/useTournamentApply'
 const props = defineProps<{
   tournament: { id: string, name: string, status?: string } | null
 }>()
-const emit = defineEmits<{ close: [], applied: [] }>()
+const emit = defineEmits<{ close: [], applied: [message: string] }>()
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -46,9 +46,11 @@ watch(() => props.tournament?.id, async (id) => {
 }, { immediate: true })
 
 async function submit() {
-  if (!props.tournament) return
+  if (!props.tournament || pending.value) return
   const done = await apply(props.tournament.id)
-  if (done) emit('applied')
+  if (!done) return
+  emit('applied', ok.value)
+  emit('close')
 }
 
 function onKey(event: KeyboardEvent) {
@@ -83,7 +85,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <p v-else>
             Заявить «{{ selectedTeam?.name }}» на этот турнир?
           </p>
-          <p class="muted">Заявка уходит на рассмотрение. Админ ещё должен нажать «Допустить».</p>
+          <p class="muted">Заявка уходит на рассмотрение. Админ ещё должен нажать «Одобрить».</p>
           <p v-if="error" class="form-error">{{ error }}</p>
           <p v-if="ok" class="form-ok">{{ ok }}</p>
           <button

@@ -18,6 +18,7 @@ import com.studentleague.teams.entity.Team;
 import com.studentleague.teams.entity.TeamMember;
 import com.studentleague.teams.repository.TeamMemberRepository;
 import com.studentleague.teams.repository.TeamRepository;
+import com.studentleague.tournaments.service.TournamentRosterGuard;
 import com.studentleague.users.domain.Role;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class MatchLineupService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final PlayerProfileRepository playerProfileRepository;
+    private final TournamentRosterGuard tournamentRosterGuard;
 
     public MatchLineupService(
             MatchRepository matchRepository,
@@ -44,7 +46,8 @@ public class MatchLineupService {
             MatchRefereeRepository matchRefereeRepository,
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
-            PlayerProfileRepository playerProfileRepository
+            PlayerProfileRepository playerProfileRepository,
+            TournamentRosterGuard tournamentRosterGuard
     ) {
         this.matchRepository = matchRepository;
         this.lineupRepository = lineupRepository;
@@ -52,6 +55,7 @@ public class MatchLineupService {
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.playerProfileRepository = playerProfileRepository;
+        this.tournamentRosterGuard = tournamentRosterGuard;
     }
 
     @Transactional(readOnly = true)
@@ -66,10 +70,17 @@ public class MatchLineupService {
     @Transactional
     public MatchLineupsResponse setLineup(UserPrincipal principal, UUID matchId, SetMatchLineupRequest request) {
         Match match = requireMatch(matchId);
+        UUID teamId = request == null ? null : request.teamId();
+        assertCanSetLineup(principal, match, teamId);
+        if (request == null || request.teamId() == null) {
+            throw ApiException.badRequest("Укажите команду");
+        }
+        if (request.starterPlayerIds() == null || request.starterPlayerIds().isEmpty()) {
+            throw ApiException.badRequest("Нужен хотя бы один игрок в старте");
+        }
         if (!request.teamId().equals(match.getHomeTeamId()) && !request.teamId().equals(match.getAwayTeamId())) {
             throw ApiException.badRequest("Команда не играет в этом матче");
         }
-        assertCanSetLineup(principal, match, request.teamId());
 
         List<UUID> starters = request.starterPlayerIds().stream().distinct().toList();
         List<UUID> bench = request.benchPlayerIds() == null
@@ -94,9 +105,14 @@ public class MatchLineupService {
                     request.teamId(), playerId, TeamMemberStatus.ACTIVE)) {
                 throw ApiException.badRequest("В старте или на скамейке только игроки из заявки команды");
             }
+            tournamentRosterGuard.rejectAppearanceForSecondClub(match.getTournamentId(), request.teamId(), playerId);
         }
 
-        lineupRepository.deleteByMatchIdAndTeamId(matchId, request.teamId());
+        List<MatchLineupPlayer> previous = lineupRepository.findByMatchIdAndTeamId(matchId, request.teamId());
+        if (!previous.isEmpty()) {
+            lineupRepository.deleteAll(previous);
+            lineupRepository.flush();
+        }
         int order = 0;
         for (UUID playerId : starters) {
             saveRow(matchId, request.teamId(), playerId, true, order++);
@@ -111,7 +127,7 @@ public class MatchLineupService {
     }
 
     private MatchTeamLineupResponse teamLineup(Match match, UUID teamId) {
-        Team team = teamRepository.findById(teamId).orElseThrow(() -> ApiException.notFound("Team not found"));
+        Team team = teamRepository.findById(teamId).orElseThrow(() -> ApiException.notFound("Команда не найдена"));
         boolean confirmed = lineupRepository.existsByMatchIdAndTeamId(match.getId(), teamId);
         List<MatchLineupPlayerResponse> players;
         if (confirmed) {
@@ -171,6 +187,9 @@ public class MatchLineupService {
     }
 
     private void assertCanSetLineup(UserPrincipal principal, Match match, UUID teamId) {
+        if (principal == null) {
+            throw ApiException.forbidden("Состав на матч ставит капитан, судья или админ");
+        }
         if (principal.hasRole(Role.ADMIN)) {
             return;
         }
@@ -178,16 +197,28 @@ public class MatchLineupService {
                 && matchRefereeRepository.existsByMatchIdAndRefereeId(match.getId(), principal.getId())) {
             return;
         }
-        PlayerProfile profile = playerProfileRepository.findByUserId(principal.getId())
-                .orElseThrow(() -> ApiException.forbidden("Состав на матч ставит капитан, судья или админ"));
-        Team team = teamRepository.findById(teamId).orElseThrow(() -> ApiException.notFound("Team not found"));
-        if (!profile.getId().equals(team.getCaptainId())) {
+        PlayerProfile profile = playerProfileRepository.findByUserId(principal.getId()).orElse(null);
+        if (profile == null) {
+            throw ApiException.forbidden("Состав на матч ставит капитан, судья или админ");
+        }
+        if (teamId == null) {
+            if (!isCaptainOf(profile, match.getHomeTeamId()) && !isCaptainOf(profile, match.getAwayTeamId())) {
+                throw ApiException.forbidden("Только капитан этой команды может написать стартовый состав");
+            }
+            return;
+        }
+        if (!isCaptainOf(profile, teamId)) {
             throw ApiException.forbidden("Только капитан этой команды может написать стартовый состав");
         }
     }
 
+    private boolean isCaptainOf(PlayerProfile profile, UUID teamId) {
+        Team team = teamRepository.findById(teamId).orElse(null);
+        return team != null && profile.getId().equals(team.getCaptainId());
+    }
+
     private Match requireMatch(UUID matchId) {
         return matchRepository.findById(matchId)
-                .orElseThrow(() -> ApiException.notFound("Match not found"));
+                .orElseThrow(() -> ApiException.notFound("Матч не найден"));
     }
 }
