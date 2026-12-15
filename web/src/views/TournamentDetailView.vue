@@ -531,7 +531,19 @@ async function reloadSummary() {
 }
 
 function setTab(next: TourTab) {
-  router.replace({ query: { ...route.query, tab: next } })
+  return router.replace({ query: { ...route.query, tab: next } })
+}
+
+async function showMatchesTab() {
+  await setTab('matches')
+  await nextTick()
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+  const bar = tabBar.value
+  if (!bar) return
+  const header = document.querySelector('header.chrome')
+  const offset = header instanceof HTMLElement ? header.getBoundingClientRect().height + 8 : 0
+  const top = bar.getBoundingClientRect().top + window.scrollY - offset
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' })
 }
 
 let playoffRequest = 0
@@ -941,14 +953,14 @@ async function exclude(team: { teamId: string; teamName?: string }) {
       <CreateMatchForm v-if="showMatchForm" :tournament-id="tournament.id" @created="load" />
       <p v-if="error" class="form-error">{{ error }}</p>
       <p v-if="ok" class="form-ok">{{ ok }}</p>
-    </AdminOnly>
 
-    <DeleteTournamentCard
-      v-if="tournament && auth.canManageLeague"
-      :tournament-id="String(tournament.id)"
-      :tournament-name="tournament.name"
-      :impact="deleteImpact"
-    />
+      <DeleteTournamentCard
+        :tournament-id="String(tournament.id)"
+        :tournament-name="tournament.name"
+        :impact="deleteImpact"
+        @matches="showMatchesTab"
+      />
+    </AdminOnly>
   </section>
 </template>
 

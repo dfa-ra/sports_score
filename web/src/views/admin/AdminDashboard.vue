@@ -161,7 +161,7 @@ function showDeletedToast() {
   window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
     toast.value = ''
-  }, 8000)
+  }, 4000)
 }
 
 onMounted(() => {
@@ -416,7 +416,11 @@ async function deleteTeam(team: any) {
     </div>
     <p v-if="error" class="form-error">{{ error }}</p>
     <p v-if="ok" class="form-ok">{{ ok }}</p>
-    <p v-if="toast" class="toast" role="status">{{ toast }}</p>
+    <Teleport to="body">
+      <div class="toast-live" aria-live="polite" role="status">
+        <p v-if="toast" class="toast">{{ toast }}</p>
+      </div>
+    </Teleport>
 
     <div v-if="tab === 'users'" class="stack">
       <div class="panel" v-if="roleRequests.length">
@@ -655,20 +659,32 @@ h2 { font-size: 1.15rem; margin-bottom: 0.55rem; }
 @media (max-width: 860px) {
   .grid.two { grid-template-columns: 1fr; }
 }
+.toast-live { position: absolute; width: 0; height: 0; overflow: visible; }
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 1.25rem;
-  z-index: 40;
+  bottom: 24px;
+  z-index: 90;
   transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 360px;
   margin: 0;
-  max-width: min(28rem, calc(100% - 1.5rem));
-  color: var(--navy);
-  background: var(--success-soft);
-  border: 1px solid rgba(76, 180, 229, 0.3);
+  background: #00205b;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 650;
   border-radius: 12px;
-  padding: 0.65rem 0.9rem;
-  font-weight: 750;
-  box-shadow: var(--shadow);
+  padding: 12px 16px;
+}
+@media (max-width: 599px) {
+  .toast {
+    left: 16px;
+    right: 16px;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
 }
 </style>

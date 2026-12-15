@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../api/client'
 import {
   DELETE_CONFLICT_TITLE,
@@ -20,7 +20,8 @@ const props = defineProps<{
   impact: string
 }>()
 
-const route = useRoute()
+const emit = defineEmits<{ matches: [] }>()
+
 const router = useRouter()
 const open = ref(false)
 const typed = ref('')
@@ -28,36 +29,130 @@ const pending = ref(false)
 const retry = ref(false)
 const blocked = ref<'conflict' | 'forbidden' | 'missing' | null>(null)
 const serverText = ref('')
+const restoreFocus = ref(true)
 const opener = ref<HTMLButtonElement | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
+const dialogRoot = ref<HTMLElement | null>(null)
 
 const nameOk = computed(() => tournamentNameMatches(typed.value, props.tournamentName))
 const canDelete = computed(() => deleteConfirmEnabled(typed.value, props.tournamentName, pending.value))
 
-async function openDialog() {
-  blocked.value = null
-  retry.value = false
-  serverText.value = ''
-  typed.value = ''
-  open.value = true
-  await nextTick()
-  nameInput.value?.focus()
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
+
+function focusableControls(root: HTMLElement) {
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
+    if (el.getAttribute('aria-hidden') === 'true') return false
+    const style = window.getComputedStyle(el)
+    return style.display !== 'none' && style.visibility !== 'hidden'
+  })
 }
 
-function closeDialog() {
-  if (pending.value) return
-  open.value = false
-  void nextTick(() => opener.value?.focus())
+function focusDialogField() {
+  const root = dialogRoot.value
+  if (!root) return
+  if (nameInput.value && !nameInput.value.disabled) {
+    nameInput.value?.focus()
+    return
+  }
+  const first = focusableControls(root)[0]
+  ;(first || root).focus()
+}
+
+function onDialogTab(event: KeyboardEvent) {
+  if (event.key !== 'Tab' || !open.value) return
+  const root = dialogRoot.value
+  if (!root) return
+  const items = focusableControls(root)
+  if (!items.length) {
+    event.preventDefault()
+    root.focus()
+    return
+  }
+  const active = document.activeElement
+  const index = active instanceof HTMLElement ? items.indexOf(active) : -1
+  if (event.shiftKey) {
+    if (index <= 0) {
+      event.preventDefault()
+      items[items.length - 1].focus()
+    }
+    return
+  }
+  if (index < 0 || index === items.length - 1) {
+    event.preventDefault()
+    items[0].focus()
+  }
 }
 
 function onKey(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !open.value) return
+  if (event.key !== 'Escape' || !open.value || pending.value) return
   event.preventDefault()
   closeDialog()
 }
 
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => window.removeEventListener('keydown', onKey))
+function bindDialogKeys() {
+  window.addEventListener('keydown', onKey)
+  document.addEventListener('keydown', onDialogTab, true)
+}
+
+function unbindDialogKeys() {
+  window.removeEventListener('keydown', onKey)
+  document.removeEventListener('keydown', onDialogTab, true)
+}
+
+function lockBackground() {
+  document.body.style.overflow = 'hidden'
+  const root = document.getElementById('app')
+  if (!root) return
+  root.setAttribute('inert', '')
+  root.setAttribute('aria-hidden', 'true')
+}
+
+function releaseBackground() {
+  document.body.style.overflow = ''
+  const root = document.getElementById('app')
+  if (!root) return
+  root.removeAttribute('inert')
+  root.removeAttribute('aria-hidden')
+}
+
+function openDialog() {
+  blocked.value = null
+  retry.value = false
+  serverText.value = ''
+  typed.value = ''
+  restoreFocus.value = true
+  open.value = true
+}
+
+function closeDialog() {
+  if (pending.value) return
+  restoreFocus.value = true
+  open.value = false
+}
+
+watch(open, (value) => {
+  unbindDialogKeys()
+  if (!value) {
+    releaseBackground()
+    if (restoreFocus.value) opener.value?.focus()
+    return
+  }
+  bindDialogKeys()
+  lockBackground()
+  focusDialogField()
+}, { flush: 'post' })
+
+onUnmounted(() => {
+  unbindDialogKeys()
+  releaseBackground()
+})
 
 async function submit() {
   if (!deleteConfirmEnabled(typed.value, props.tournamentName, pending.value)) return
@@ -66,9 +161,11 @@ async function submit() {
   const name = props.tournamentName
   const id = props.tournamentId
   let left = false
+  let failed = false
   try {
     await api.delete(`/tournaments/${id}`)
     left = true
+    restoreFocus.value = false
     await router.push({
       name: 'admin',
       query: { tab: 'tournaments' },
@@ -76,6 +173,7 @@ async function submit() {
     })
   } catch (error) {
     if (left) return
+    failed = true
     const outcome = classifyDeleteError(error)
     if (outcome.kind === 'retry') {
       retry.value = true
@@ -88,18 +186,21 @@ async function submit() {
   } finally {
     if (!left) pending.value = false
   }
+  if (failed) {
+    await nextTick()
+    focusDialogField()
+  }
 }
 
 function openMatches() {
+  if (pending.value) return
+  restoreFocus.value = false
   open.value = false
-  void router.push({
-    path: `/tournaments/${props.tournamentId}`,
-    query: { ...route.query, tab: 'matches' },
-  })
-  void nextTick(() => opener.value?.focus())
+  emit('matches')
 }
 
 function goToList() {
+  restoreFocus.value = false
   void router.push({ name: 'admin', query: { tab: 'tournaments' } })
 }
 </script>
@@ -118,10 +219,12 @@ function goToList() {
     <Teleport to="body">
       <div v-if="open" class="overlay" @click.self="closeDialog">
         <div
+          ref="dialogRoot"
           class="dialog"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-tournament-title"
+          tabindex="-1"
         >
           <h2 id="delete-tournament-title">Удалить «{{ tournamentName }}»?</h2>
           <p class="sub">Это действие нельзя отменить.</p>
@@ -240,9 +343,10 @@ function goToList() {
   max-width: 100%;
   background: #fff;
   border-radius: 16px;
-  padding: 1.15rem 1.2rem 1.1rem;
+  padding: 24px;
   display: grid;
   gap: 0.75rem;
+  outline: none;
 }
 .dialog h2 {
   margin: 0;
@@ -295,16 +399,25 @@ form { display: grid; gap: 0.75rem; }
 }
 .forever.ready:disabled { cursor: wait; }
 @media (max-width: 375px) {
+  .danger-zone {
+    box-sizing: border-box;
+    justify-self: start;
+    width: calc(100vw - 2 * var(--page-gutter) - 2rem);
+    max-width: calc(100vw - 2 * var(--page-gutter) - 2rem);
+  }
   .danger-row { flex-direction: column; align-items: stretch; }
   .zone-open { width: 100%; }
 }
-@media (max-width: 600px) {
+@media (max-width: 599px) {
   .overlay { align-items: flex-end; padding: 0; }
   .dialog {
     width: 100%;
     max-width: none;
     border-radius: 16px 16px 0 0;
-    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
+    padding: 24px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    max-height: 90vh;
+    overflow: auto;
   }
   .actions { flex-direction: column; align-items: stretch; }
   .actions .lead { order: -1; }

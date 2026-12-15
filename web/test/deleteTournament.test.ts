@@ -19,6 +19,7 @@ const view = readFileSync(new URL('../src/views/TournamentDetailView.vue', impor
 const card = readFileSync(new URL('../src/components/DeleteTournamentCard.vue', import.meta.url), 'utf8')
 const dashboard = readFileSync(new URL('../src/views/admin/AdminDashboard.vue', import.meta.url), 'utf8')
 const auth = readFileSync(new URL('../src/stores/auth.ts', import.meta.url), 'utf8')
+const lib = readFileSync(new URL('../src/lib/deleteTournament.ts', import.meta.url), 'utf8')
 const played = 'Нельзя удалить турнир: в нём есть сыгранные матчи'
 
 test('the typed name matches ignoring case and end spaces', () => {
@@ -64,36 +65,56 @@ test('409, 403, 401, 404 and 5xx keep the specified copy', () => {
 
 test('counts are optional and the delete call adds no API fields', () => {
   assert.equal(deleteImpactLine(null, null), DELETE_IMPACT_PLAIN)
-  assert.equal(deleteImpactLine(2, null), DELETE_IMPACT_PLAIN)
+  assert.equal(deleteImpactLine(2, null), 'Удалятся: 2 запланированных матчей, сетка плей-офф, заявки, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(null, 4), 'Удалятся: запланированные матчи, сетка плей-офф, 4 заявок, правила выхода. Команды останутся.')
   assert.equal(deleteImpactFromLists({
     matches: null,
     matchesComplete: false,
     teams: null,
   }), DELETE_IMPACT_PLAIN)
   assert.equal(deleteImpactFromLists({
-    matches: [{ status: 'SCHEDULED' }],
+    matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }],
     matchesComplete: false,
     teams: [{}, {}],
-  }), DELETE_IMPACT_PLAIN)
+  }), 'Удалятся: запланированные матчи, сетка плей-офф, 2 заявок, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactFromLists({
+    matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }, { status: 'SCHEDULED' }],
+    matchesComplete: true,
+    teams: null,
+  }), 'Удалятся: 2 запланированных матчей, сетка плей-офф, заявки, правила выхода. Команды останутся.')
   assert.equal(deleteImpactFromLists({
     matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }, { status: 'SCHEDULED' }],
     matchesComplete: true,
     teams: [{}, {}, {}],
   }), 'Удалятся: 2 запланированных матчей, сетка плей-офф, 3 заявок, правила выхода. Команды останутся.')
+  assert.match(lib, /status === 'SCHEDULED'/)
+  assert.doesNotMatch(lib, /matchesCount/)
+  const impactCall = view.slice(view.indexOf('const deleteImpact'), view.indexOf('function publishTournamentTitle'))
+  assert.doesNotMatch(impactCall, /matchesCount/)
   assert.match(card, /api\.delete\(`\/tournaments\/\$\{id\}`\)/)
   assert.doesNotMatch(card, /scheduledCount|applicationCount|applicationsCount|entriesCount|deleteImpact/)
   assert.doesNotMatch(view, /scheduledCount|applicationCount|applicationsCount|entriesCount/)
   assert.match(view, /deleteImpactFromLists/)
   assert.equal(deletedTournamentToast('Кубок'), 'Турнир «Кубок» удалён')
+  assert.equal(card.match(/query: \{ tab: 'tournaments' \}/g)?.length, 2)
 })
 
-test('the danger zone is the last admin-only card and the dialog follows the spec', () => {
-  const adminEnd = view.indexOf('</AdminOnly>')
+test('the danger zone is the last block inside AdminOnly and the dialog follows the spec', () => {
+  const openTag = view.indexOf('<AdminOnly')
   const cardAt = view.indexOf('<DeleteTournamentCard')
-  const sectionEnd = view.indexOf('</section>', cardAt)
-  assert.ok(adminEnd > 0 && cardAt > adminEnd && sectionEnd > cardAt)
+  const adminEnd = view.indexOf('</AdminOnly>')
+  assert.ok(openTag >= 0 && cardAt > openTag && cardAt < adminEnd)
+  assert.ok(view.lastIndexOf('CreateMatchForm') < cardAt)
+  assert.equal(view.indexOf('<DeleteTournamentCard', cardAt + 1), -1)
   assert.match(view, /v-if="tournament && auth\.canManageLeague"/)
+  assert.match(view, /@matches="showMatchesTab"/)
+  assert.match(view, /setTab\('matches'\)/)
+  assert.match(view, /window\.scrollTo/)
   assert.match(auth, /const canManageLeague = computed\(\(\) => hasRole\('ADMIN'\)\)/)
+  assert.match(card, /class="btn zone-open" type="button" @click="openDialog">Удалить турнир/)
+  assert.doesNotMatch(card, /zone-open"[^>]*disabled/)
+  assert.doesNotMatch(card, /window\.confirm/)
+  assert.match(card, /emit\('matches'\)/)
   assert.match(card, /#fff8f7/)
   assert.match(card, /#f2c4c0/)
   assert.match(card, /#c0392b/)
@@ -102,16 +123,31 @@ test('the danger zone is the last admin-only card and the dialog follows the spe
   assert.match(card, /font-size: 13px/)
   assert.match(card, /max-width: 375px/)
   assert.match(card, /width: 440px/)
+  assert.match(card, /padding: 24px/)
   assert.match(card, /rgba\(0, 20, 51, 0\.55\)/)
-  assert.match(card, /max-width: 600px/)
+  assert.match(card, /max-width: 599px/)
+  assert.match(card, /max-height: 90vh/)
+  assert.match(card, /overflow: auto/)
+  assert.match(card, /document\.body\.style\.overflow = 'hidden'/)
   assert.match(card, /#d6453d/)
   assert.match(card, /#f5f8fb/)
   assert.match(card, /#fdecea/)
   assert.match(card, /#8e2a23/)
+  assert.match(card, /role="dialog"/)
+  assert.match(card, /aria-modal="true"/)
   assert.match(card, /nameInput\.value\?\.focus\(\)/)
   assert.match(card, /opener\.value\?\.focus\(\)/)
   assert.match(card, /event\.key !== 'Escape'/)
+  assert.match(card, /event\.key !== 'Tab'/)
   assert.match(card, /@click\.self="closeDialog"/)
   assert.match(dashboard, /takeTournamentDeletedToast/)
+  assert.match(dashboard, /aria-live="polite"/)
   assert.match(dashboard, /role="status"/)
+  assert.match(dashboard, /#00205b/)
+  assert.match(dashboard, /4000/)
+  assert.match(dashboard, /max-width: 360px/)
+  assert.match(dashboard, /bottom: 24px/)
+  assert.match(dashboard, /font-size: 14px/)
+  assert.match(dashboard, /padding: 12px 16px/)
+  assert.doesNotMatch(dashboard, /class="toast form-ok"|class="form-ok toast"/)
 })

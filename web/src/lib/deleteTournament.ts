@@ -27,12 +27,14 @@ export function deleteConfirmEnabled(typed: string, name: string, pending = fals
 }
 
 /**
- * Numbered sentence only when both counts are already known.
- * A missing list (null) keeps the same sentence without numbers. No extra API fields.
+ * Each count is optional on its own.
+ * Null means that list is not fully loaded, so that number is left out.
+ * A loaded zero stays a zero. The overview total is never used here.
  */
 export function deleteImpactLine(scheduled: number | null, applications: number | null) {
-  if (scheduled == null || applications == null) return DELETE_IMPACT_PLAIN
-  return `Удалятся: ${scheduled} запланированных матчей, сетка плей-офф, ${applications} заявок, правила выхода. Команды останутся.`
+  const matches = scheduled == null ? 'запланированные матчи' : `${scheduled} запланированных матчей`
+  const entries = applications == null ? 'заявки' : `${applications} заявок`
+  return `Удалятся: ${matches}, сетка плей-офф, ${entries}, правила выхода. Команды останутся.`
 }
 
 export function deleteImpactFromLists(input: {
