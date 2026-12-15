@@ -1,9 +1,13 @@
 /** Copy and rules for the admin danger zone. Counts come from lists the page already loaded. */
 
+import { countLabel } from './homeOverview.ts'
+
 export const DELETE_IMPACT_PLAIN =
   'Удалятся: запланированные матчи, сетка плей-офф, заявки, правила выхода. Команды останутся.'
 
 export const DELETE_CONFLICT_TITLE = 'Нельзя удалить турнир'
+export const DELETE_CONFLICT_BODY =
+  'В нём есть сыгранные матчи. Удалить можно только турнир, где ни один матч не начинался.'
 export const DELETE_FORBIDDEN_TEXT = 'Нет прав на удаление. Войдите как администратор.'
 export const DELETE_MISSING_TEXT = 'Турнир уже удалён'
 export const DELETE_RETRY_TEXT = 'Не удалось удалить. Попробуйте ещё раз'
@@ -28,13 +32,25 @@ export function deleteConfirmEnabled(typed: string, name: string, pending = fals
 
 /**
  * Each count is optional on its own.
- * Null means that list is not fully loaded, so that number is left out.
- * A loaded zero stays a zero. The overview total is never used here.
+ * Null means that list is not fully loaded, so the item stays as words without a number.
+ * A loaded zero is left out. The overview total is never used here.
  */
 export function deleteImpactLine(scheduled: number | null, applications: number | null) {
-  const matches = scheduled == null ? 'запланированные матчи' : `${scheduled} запланированных матчей`
-  const entries = applications == null ? 'заявки' : `${applications} заявок`
-  return `Удалятся: ${matches}, сетка плей-офф, ${entries}, правила выхода. Команды останутся.`
+  const parts = [
+    scheduled == null ? 'запланированные матчи' : scheduled > 0 ? scheduledPhrase(scheduled) : null,
+    'сетка плей-офф',
+    applications == null ? 'заявки' : applications > 0 ? applicationPhrase(applications) : null,
+    'правила выхода',
+  ].filter((part): part is string => part != null)
+  return `Удалятся: ${parts.join(', ')}. Команды останутся.`
+}
+
+function scheduledPhrase(count: number) {
+  return `${count} ${countLabel(count, 'запланированный матч', 'запланированных матча', 'запланированных матчей')}`
+}
+
+function applicationPhrase(count: number) {
+  return `${count} ${countLabel(count, 'заявка', 'заявки', 'заявок')}`
 }
 
 export function deleteImpactFromLists(input: {

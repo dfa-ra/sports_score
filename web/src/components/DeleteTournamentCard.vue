@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/client'
 import {
+  DELETE_CONFLICT_BODY,
   DELETE_CONFLICT_TITLE,
   DELETE_FORBIDDEN_TEXT,
   DELETE_MISSING_TEXT,
@@ -28,7 +29,6 @@ const typed = ref('')
 const pending = ref(false)
 const retry = ref(false)
 const blocked = ref<'conflict' | 'forbidden' | 'missing' | null>(null)
-const serverText = ref('')
 const restoreFocus = ref(true)
 const opener = ref<HTMLButtonElement | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -125,7 +125,6 @@ function releaseBackground() {
 function openDialog() {
   blocked.value = null
   retry.value = false
-  serverText.value = ''
   typed.value = ''
   restoreFocus.value = true
   open.value = true
@@ -179,7 +178,6 @@ async function submit() {
       retry.value = true
     } else if (outcome.kind === 'conflict') {
       blocked.value = 'conflict'
-      serverText.value = outcome.message
     } else {
       blocked.value = outcome.kind
     }
@@ -255,7 +253,7 @@ function goToList() {
           <template v-else-if="blocked === 'conflict'">
             <div class="fail" role="alert">
               <strong>{{ DELETE_CONFLICT_TITLE }}</strong>
-              <p v-if="serverText">{{ serverText }}</p>
+              <p>{{ DELETE_CONFLICT_BODY }}</p>
             </div>
             <div class="actions">
               <button class="btn secondary" type="button" @click="closeDialog">Закрыть</button>

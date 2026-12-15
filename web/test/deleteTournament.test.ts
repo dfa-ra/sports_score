@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
+  DELETE_CONFLICT_BODY,
   DELETE_CONFLICT_TITLE,
   DELETE_FORBIDDEN_TEXT,
   DELETE_IMPACT_PLAIN,
@@ -54,6 +55,9 @@ test('409, 403, 401, 404 and 5xx keep the specified copy', () => {
   assert.deepEqual(classifyDeleteError(new Error('network')), { kind: 'retry' })
   assert.equal(DELETE_RETRY_TEXT, 'Не удалось удалить. Попробуйте ещё раз')
   assert.match(card, /DELETE_CONFLICT_TITLE/)
+  assert.match(card, /DELETE_CONFLICT_BODY/)
+  assert.equal(DELETE_CONFLICT_BODY, 'В нём есть сыгранные матчи. Удалить можно только турнир, где ни один матч не начинался.')
+  assert.doesNotMatch(card, /serverText|outcome\.message/)
   assert.match(card, /DELETE_FORBIDDEN_TEXT/)
   assert.match(card, /DELETE_MISSING_TEXT/)
   assert.match(card, /DELETE_RETRY_TEXT/)
@@ -65,8 +69,25 @@ test('409, 403, 401, 404 and 5xx keep the specified copy', () => {
 
 test('counts are optional and the delete call adds no API fields', () => {
   assert.equal(deleteImpactLine(null, null), DELETE_IMPACT_PLAIN)
-  assert.equal(deleteImpactLine(2, null), 'Удалятся: 2 запланированных матчей, сетка плей-офф, заявки, правила выхода. Команды останутся.')
-  assert.equal(deleteImpactLine(null, 4), 'Удалятся: запланированные матчи, сетка плей-офф, 4 заявок, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(2, null), 'Удалятся: 2 запланированных матча, сетка плей-офф, заявки, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(null, 4), 'Удалятся: запланированные матчи, сетка плей-офф, 4 заявки, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(0, 0), 'Удалятся: сетка плей-офф, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(0, null), 'Удалятся: сетка плей-офф, заявки, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactLine(null, 0), 'Удалятся: запланированные матчи, сетка плей-офф, правила выхода. Команды останутся.')
+  for (const [count, matches, entries] of [
+    [1, '1 запланированный матч', '1 заявка'],
+    [2, '2 запланированных матча', '2 заявки'],
+    [5, '5 запланированных матчей', '5 заявок'],
+    [11, '11 запланированных матчей', '11 заявок'],
+    [21, '21 запланированный матч', '21 заявка'],
+    [22, '22 запланированных матча', '22 заявки'],
+    [25, '25 запланированных матчей', '25 заявок'],
+  ] as const) {
+    assert.equal(
+      deleteImpactLine(count, count),
+      `Удалятся: ${matches}, сетка плей-офф, ${entries}, правила выхода. Команды останутся.`,
+    )
+  }
   assert.equal(deleteImpactFromLists({
     matches: null,
     matchesComplete: false,
@@ -76,17 +97,27 @@ test('counts are optional and the delete call adds no API fields', () => {
     matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }],
     matchesComplete: false,
     teams: [{}, {}],
-  }), 'Удалятся: запланированные матчи, сетка плей-офф, 2 заявок, правила выхода. Команды останутся.')
+  }), 'Удалятся: запланированные матчи, сетка плей-офф, 2 заявки, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactFromLists({
+    matches: [{ status: 'FINISHED' }],
+    matchesComplete: true,
+    teams: [],
+  }), 'Удалятся: сетка плей-офф, правила выхода. Команды останутся.')
+  assert.equal(deleteImpactFromLists({
+    matches: null,
+    matchesComplete: false,
+    teams: [],
+  }), 'Удалятся: запланированные матчи, сетка плей-офф, правила выхода. Команды останутся.')
   assert.equal(deleteImpactFromLists({
     matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }, { status: 'SCHEDULED' }],
     matchesComplete: true,
     teams: null,
-  }), 'Удалятся: 2 запланированных матчей, сетка плей-офф, заявки, правила выхода. Команды останутся.')
+  }), 'Удалятся: 2 запланированных матча, сетка плей-офф, заявки, правила выхода. Команды останутся.')
   assert.equal(deleteImpactFromLists({
     matches: [{ status: 'SCHEDULED' }, { status: 'FINISHED' }, { status: 'SCHEDULED' }],
     matchesComplete: true,
     teams: [{}, {}, {}],
-  }), 'Удалятся: 2 запланированных матчей, сетка плей-офф, 3 заявок, правила выхода. Команды останутся.')
+  }), 'Удалятся: 2 запланированных матча, сетка плей-офф, 3 заявки, правила выхода. Команды останутся.')
   assert.match(lib, /status === 'SCHEDULED'/)
   assert.doesNotMatch(lib, /matchesCount/)
   const impactCall = view.slice(view.indexOf('const deleteImpact'), view.indexOf('function publishTournamentTitle'))
