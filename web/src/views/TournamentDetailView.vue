@@ -22,6 +22,8 @@ import { registeredName } from '../lib/playerTitle'
 import NotFoundView from './NotFoundView.vue'
 import { publicTournamentDescription } from '../lib/tournamentCopy'
 import AdminOnly from '../components/AdminOnly.vue'
+import DeleteTournamentCard from '../components/DeleteTournamentCard.vue'
+import { deleteImpactFromLists } from '../lib/deleteTournament'
 import ApplyTeamDialog from '../components/ApplyTeamDialog.vue'
 import CreateMatchForm from '../components/CreateMatchForm.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -53,6 +55,7 @@ const standings = ref<StandingGroup[]>([])
 const tableDraft = ref<{ id?: string; name: string; teamIds: string[] }[]>([])
 const matches = ref<any[]>([])
 const matchesComplete = ref(true)
+const matchesReady = ref(false)
 const summary = ref<{ matchesPlayed?: number; goals?: number; goalsPerMatch?: number | string | null } | null>(null)
 const summaryError = ref(false)
 const summaryLoading = ref(true)
@@ -112,6 +115,9 @@ async function load() {
     teams.value = []
     teamsReady.value = false
     teamsError.value = false
+    matches.value = []
+    matchesComplete.value = true
+    matchesReady.value = false
   }
   let detail: any
   try {
@@ -176,6 +182,7 @@ async function load() {
     scorersError.value = boardData == null
     matches.value = matchPage.rows
     matchesComplete.value = matchPage.complete
+    matchesReady.value = true
     try {
       const standingRes = await api.get(`/tournaments/${id}/standings`)
       if (route.params.id !== id) return
@@ -383,6 +390,11 @@ const tab = computed<TourTab | 'pending'>(() => {
 const statusChip = computed(() => tournamentStatusChip(tournament.value?.status))
 const hasRegulations = computed(() => !!String(tournament.value?.regulations || '').trim())
 const teamsCount = computed(() => listedTeams.value.length)
+const deleteImpact = computed(() => deleteImpactFromLists({
+  matches: matchesReady.value ? matches.value : null,
+  matchesComplete: matchesComplete.value,
+  teams: teamsReady.value && !teamsError.value ? teams.value : null,
+}))
 
 function publishTournamentTitle(name?: string | null, id?: string) {
   const title = (name || '').trim()
@@ -519,7 +531,19 @@ async function reloadSummary() {
 }
 
 function setTab(next: TourTab) {
-  router.replace({ query: { ...route.query, tab: next } })
+  return router.replace({ query: { ...route.query, tab: next } })
+}
+
+async function showMatchesTab() {
+  await setTab('matches')
+  await nextTick()
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)))
+  const bar = tabBar.value
+  if (!bar) return
+  const header = document.querySelector('header.chrome')
+  const offset = header instanceof HTMLElement ? header.getBoundingClientRect().height + 8 : 0
+  const top = bar.getBoundingClientRect().top + window.scrollY - offset
+  window.scrollTo({ top: Math.max(0, top), behavior: 'auto' })
 }
 
 let playoffRequest = 0
@@ -568,6 +592,7 @@ async function refreshAfterScheduleSave() {
     standings.value = parseStandings(standingRes.data)
     matches.value = matchPage.rows
     matchesComplete.value = matchPage.complete
+    matchesReady.value = true
     summary.value = summaryData
     summaryError.value = summaryData == null
     summaryLoading.value = false
@@ -928,6 +953,13 @@ async function exclude(team: { teamId: string; teamName?: string }) {
       <CreateMatchForm v-if="showMatchForm" :tournament-id="tournament.id" @created="load" />
       <p v-if="error" class="form-error">{{ error }}</p>
       <p v-if="ok" class="form-ok">{{ ok }}</p>
+
+      <DeleteTournamentCard
+        :tournament-id="String(tournament.id)"
+        :tournament-name="tournament.name"
+        :impact="deleteImpact"
+        @matches="showMatchesTab"
+      />
     </AdminOnly>
   </section>
 </template>

@@ -1,4 +1,4 @@
-import { eventMinute } from './matchMinute'
+import { eventMinute } from './matchMinute.ts'
 import { heroLiveTail } from './heroLive.ts'
 import {
   MOSCOW_TIME_ZONE,
@@ -8,7 +8,7 @@ import {
   moscowYmd,
   parseInstant,
   shiftYmd,
-} from './moscowTime'
+} from './moscowTime.ts'
 
 export type HomeMatch = {
   id: string
@@ -304,7 +304,7 @@ export function withLiveMinute(match: HomeMatch, nowMs: number): HomeMatch {
   return minute == null ? match : { ...match, minute }
 }
 
-export { isInPlayStatus, runningCardMatches } from './runningCard'
+export { isInPlayStatus, runningCardMatches } from './runningCard.ts'
 
 export function feedUpcoming(overview: HomeOverview, tournamentId: string | null, nextId?: string | null) {
   return overview.upcoming

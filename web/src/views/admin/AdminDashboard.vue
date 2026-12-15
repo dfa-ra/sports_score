@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import api from '../../api/client'
 import { adminTabFromQuery, type AdminTab } from '../../lib/adminTabs'
+import { takeTournamentDeletedToast } from '../../lib/deleteTournament'
 import { labelOf, roleLabel } from '../../lib/format'
 import { apiError } from '../../lib/errors'
 import { loadAllReferees, refereeTitle } from '../../lib/referees'
@@ -68,6 +69,8 @@ const playerStats = ref<any[]>([])
 const error = ref('')
 const ok = ref('')
 const pending = ref(false)
+const toast = ref('')
+let toastTimer = 0
 const names = useTeamDirectory()
 
 const tabs = [
@@ -151,8 +154,24 @@ watch(tab, (value) => {
   if (value === 'statistics' && !playerStats.value.length && !teamStats.value.length) loadStats()
 })
 
-onMounted(load)
-onUnmounted(revokeGalleryPreviews)
+function showDeletedToast() {
+  const text = takeTournamentDeletedToast()
+  if (!text) return
+  toast.value = text
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+  }, 4000)
+}
+
+onMounted(() => {
+  showDeletedToast()
+  void load()
+})
+onUnmounted(() => {
+  window.clearTimeout(toastTimer)
+  revokeGalleryPreviews()
+})
 
 function revokeGalleryPreviews() {
   for (const url of Object.values(galleryPreviews.value)) {
@@ -397,6 +416,11 @@ async function deleteTeam(team: any) {
     </div>
     <p v-if="error" class="form-error">{{ error }}</p>
     <p v-if="ok" class="form-ok">{{ ok }}</p>
+    <Teleport to="body">
+      <div class="toast-live" aria-live="polite" role="status">
+        <p v-if="toast" class="toast">{{ toast }}</p>
+      </div>
+    </Teleport>
 
     <div v-if="tab === 'users'" class="stack">
       <div class="panel" v-if="roleRequests.length">
@@ -634,5 +658,33 @@ h2 { font-size: 1.15rem; margin-bottom: 0.55rem; }
 .name, .pending { display: block; margin-top: 0.2rem; }
 @media (max-width: 860px) {
   .grid.two { grid-template-columns: 1fr; }
+}
+.toast-live { position: absolute; width: 0; height: 0; overflow: visible; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 90;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 360px;
+  margin: 0;
+  background: #00205b;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 650;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+@media (max-width: 599px) {
+  .toast {
+    left: 16px;
+    right: 16px;
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
 }
 </style>
