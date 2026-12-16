@@ -55,6 +55,9 @@ const photoSlot = ref<'HERO' | 'STORY' | 'GALLERY'>('HERO')
 const photoLink = ref('')
 const photoLinkLabel = ref('')
 const photoSort = ref(0)
+const photoFileName = ref('')
+const photoUploading = ref(false)
+const galleryLoaded = ref(false)
 const vkAlbumUrl = ref('')
 const slotLabel: Record<string, string> = { HERO: 'Герой', STORY: 'Сюжет', GALLERY: 'Галерея' }
 const galleryPhotos = computed(() => {
@@ -135,6 +138,7 @@ async function load() {
   teams.value = tm.data.content
   roleRequests.value = rr.data
   gallery.value = g.data
+  galleryLoaded.value = true
   vkAlbumUrl.value = g.data.vkAlbumUrl || ''
   await loadGalleryPreviews(g.data.photos || [])
   if (tab.value === 'statistics') await loadStats()
@@ -294,6 +298,7 @@ async function addPhoto() {
     photoLink.value = ''
     photoLinkLabel.value = ''
     photoSort.value = 0
+    photoFileName.value = ''
     ok.value = 'Слайд добавлен на главную.'
     await load()
   } catch (e: any) {
@@ -303,9 +308,16 @@ async function addPhoto() {
   }
 }
 
+function slideTitle(photo: any) {
+  return photo.title || photo.caption || 'Без подписи'
+}
+
 async function uploadPhoto(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
   if (!file) return
+  photoFileName.value = file.name
+  photoUploading.value = true
   pending.value = true
   error.value = ''
   try {
@@ -316,7 +328,9 @@ async function uploadPhoto(event: Event) {
   } catch (e: any) {
     error.value = apiError(e, 'Файл не загрузился.')
   } finally {
+    photoUploading.value = false
     pending.value = false
+    input.value = ''
   }
 }
 
@@ -433,7 +447,7 @@ async function deleteTeam(team: any) {
           <button class="btn" :disabled="pending" @click="approveRole(req)">Подтвердить</button>
         </div>
       </div>
-      <div class="panel">
+      <div class="panel users-board">
       <h2>Пользователи</h2>
       <p class="muted">Несколько ролей сразу можно: игрок и судья, капитан и зритель. Админа через форму не назначают — он из .env.</p>
       <label class="field search">Поиск
@@ -483,6 +497,49 @@ async function deleteTeam(team: any) {
           </tr>
         </tbody>
       </table>
+      <div class="user-cards">
+        <article v-for="u in users" :key="u.id" class="user-card">
+          <div class="who">
+            <p class="user-email">{{ u.email }}</p>
+            <p v-if="u.firstName || u.lastName" class="user-name">{{ [u.lastName, u.firstName].filter(Boolean).join(' ') }}</p>
+          </div>
+          <div v-if="isAdminUser(u)" class="roles">
+            <span class="badge">Админ</span>
+          </div>
+          <template v-else>
+            <div class="role-block">
+              <div class="role-group" role="group" :aria-label="`Роли: ${u.email}`">
+                <label
+                  v-for="r in ASSIGNABLE_ROLES"
+                  :key="r.id"
+                  class="role-chip"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="hasSelected(u, r.id)"
+                    @change="onRoleToggle(u, r.id, $event)"
+                  />
+                  {{ r.label }}
+                </label>
+              </div>
+              <p v-if="pendingRolesOf(u).length" class="muted pending">
+                Заявка: {{ pendingRolesOf(u).map((role) => labelOf(roleLabel, role)).join(', ') }}
+              </p>
+            </div>
+            <label class="active-row">
+              <span>Активен <span class="yn">{{ u.enabled ? 'да' : 'нет' }}</span></span>
+              <input
+                v-model="u.enabled"
+                class="switch"
+                type="checkbox"
+                role="switch"
+                :aria-checked="u.enabled ? 'true' : 'false'"
+              />
+            </label>
+            <button class="btn user-save" type="button" :disabled="pending" @click="updateUser(u)">Сохранить</button>
+          </template>
+        </article>
+      </div>
       </div>
     </div>
 
@@ -562,7 +619,7 @@ async function deleteTeam(team: any) {
       </div>
     </div>
 
-    <div v-else-if="tab === 'gallery'" class="panel stack">
+    <div v-else-if="tab === 'gallery'" class="panel stack gallery-board">
       <h2>Главная: слайды и фото</h2>
       <p class="muted">
         <strong>Герой</strong> — большая карусель. <strong>Сюжет</strong> — круглые сторис сверху, по нажатию открывается кадр.
@@ -576,13 +633,32 @@ async function deleteTeam(team: any) {
           <option value="GALLERY">Галерея / моменты</option>
         </select>
       </label>
-      <label class="field">Загрузить файл
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
-          @change="uploadPhoto"
-        />
-      </label>
+      <div class="field">Загрузить файл
+        <label class="upload-zone">
+          <input
+            class="upload-file"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+            :disabled="photoUploading"
+            @change="uploadPhoto"
+          />
+          <span class="upload-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <path d="M12 16V6M8 9.5 12 5.5 16 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M6 19h12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <template v-if="photoUploading">
+            <span class="upload-name">{{ photoFileName }}</span>
+            <span class="upload-state">Загружаем…</span>
+          </template>
+          <template v-else>
+            <span class="upload-pick">Выбрать файл</span>
+            <span class="upload-hint">JPEG, PNG, WebP, GIF до 8 МБ</span>
+            <span v-if="photoFileName" class="upload-name">{{ photoFileName }}</span>
+          </template>
+        </label>
+      </div>
       <label class="field">Или URL картинки
         <input v-model="photoUrl" placeholder="/media/gallery/... или https://..." />
       </label>
@@ -601,18 +677,30 @@ async function deleteTeam(team: any) {
       <label class="field">Порядок в карусели
         <input v-model.number="photoSort" type="number" min="0" />
       </label>
-      <button class="btn" :disabled="pending || !photoUrl" @click="addPhoto">Опубликовать</button>
+      <button class="btn publish" :disabled="pending || !photoUrl" @click="addPhoto">Опубликовать</button>
       <label class="field">Альбом ВК
         <input v-model="vkAlbumUrl" placeholder="https://vk.com/album-..." />
       </label>
       <button class="btn secondary" :disabled="pending" @click="saveVkAlbum">Сохранить ссылку ВК</button>
-      <div v-for="photo in galleryPhotos" :key="photo.id" class="slide-row">
-        <img v-if="previewOf(photo)" :src="previewOf(photo)" alt="" />
-        <div>
-          <strong>{{ slotLabel[photo.slot] || photo.slot }} · {{ photo.title || photo.caption || 'Без подписи' }}</strong>
-          <p class="muted">{{ photo.sortOrder }} · {{ photo.url }}</p>
-        </div>
-        <button class="btn danger" type="button" :disabled="pending" @click="removePhoto(photo.id)">Удалить</button>
+      <p v-if="galleryLoaded && !galleryPhotos.length" class="muted">Слайдов пока нет</p>
+      <div v-else class="slide-list">
+        <article v-for="photo in galleryPhotos" :key="photo.id" class="slide-row">
+          <div class="slide-thumb">
+            <img v-if="previewOf(photo)" :src="previewOf(photo)" alt="" />
+            <span class="slot-badge">{{ slotLabel[photo.slot] || photo.slot }}</span>
+          </div>
+          <div class="slide-copy">
+            <strong class="slide-line">{{ slotLabel[photo.slot] || photo.slot }} · {{ slideTitle(photo) }}</strong>
+            <strong class="slide-title">{{ slideTitle(photo) }}</strong>
+            <p class="muted">{{ photo.sortOrder }} · {{ photo.url }}</p>
+          </div>
+          <button class="btn danger slide-del" type="button" :disabled="pending" aria-label="Удалить" @click="removePhoto(photo.id)">
+            <svg class="trash" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/>
+            </svg>
+            <span class="trash-label">Удалить</span>
+          </button>
+        </article>
       </div>
     </div>
 
@@ -631,31 +719,332 @@ async function deleteTeam(team: any) {
 </template>
 
 <style scoped>
-.tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; max-width: 100%; }
 .btn.on { background: var(--accent); color: var(--navy); border-color: transparent; }
 h2 { font-size: 1.15rem; margin-bottom: 0.55rem; }
+section.stack,
+.stack,
+.panel,
+.grid.two,
+.grid.two > * { min-width: 0; }
 .row {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
   padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
+.row > * { min-width: 0; overflow-wrap: anywhere; }
+.users-board,
+.gallery-board { container-type: inline-size; }
+.user-cards { display: none; }
+.user-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid #e1e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  background: #fff;
+}
+.who { display: grid; gap: 2px; min-width: 0; }
+.user-email {
+  margin: 0;
+  color: #00205b;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-all;
+}
+.user-name { margin: 0; color: #5c6d82; font-size: 12px; line-height: 1.35; }
+.role-block { display: grid; gap: 8px; min-width: 0; }
+.role-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid #c9d6e3;
+  border-radius: 18px;
+  background: #fff;
+  color: #00205b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.role-chip input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #00205b;
+  flex: 0 0 auto;
+}
+.role-chip:has(input:checked) {
+  background: #4cb4e5;
+  border-color: #4cb4e5;
+  color: #00205b;
+}
+.role-chip:focus-within { outline: 2px solid #00205b; outline-offset: 2px; }
+.user-card .pending { margin: 0; }
+.active-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  color: #00205b;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.active-row .yn { color: #5c6d82; font-weight: 600; margin-left: 6px; }
+.switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: #c9d6e3;
+  position: relative;
+  cursor: pointer;
+  flex: 0 0 48px;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 160ms ease;
+}
+.switch:checked { background: #4cb4e5; }
+.switch:checked::after { transform: translateX(20px); }
+.switch:focus-visible { outline: 2px solid #00205b; outline-offset: 2px; }
+.user-save {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #4cb4e5;
+  color: #00205b;
+}
+.gallery-board .field { min-width: 0; max-width: 100%; }
+.gallery-board .field input:not(.upload-file),
+.gallery-board .field select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.upload-zone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 2px dashed #9fb8d0;
+  border-radius: 14px;
+  background: #f4f8fb;
+  padding: 18px 14px;
+  text-align: center;
+  cursor: pointer;
+}
+.upload-zone:focus-within {
+  border-color: #4cb4e5;
+  box-shadow: 0 0 0 3px rgba(76, 180, 229, 0.35);
+}
+.upload-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.upload-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #e7f4fb;
+  color: #00205b;
+}
+.upload-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #4cb4e5;
+  border-radius: 10px;
+  background: #fff;
+  color: #00205b;
+  font-size: 14px;
+  font-weight: 700;
+}
+.upload-hint,
+.upload-state { color: #5c6d82; font-size: 12px; line-height: 16px; }
+.upload-name {
+  max-width: 100%;
+  color: #00205b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-all;
+}
+.slide-list { display: grid; min-width: 0; }
 .slide-row {
   display: grid;
-  grid-template-columns: 72px 1fr auto;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  grid-template-areas: "thumb copy del";
   gap: 0.8rem;
   align-items: center;
+  min-width: 0;
   padding: 0.65rem 0;
   border-bottom: 1px solid var(--line);
 }
-.slide-row img { width: 72px; height: 48px; object-fit: cover; border-radius: 8px; }
+.slide-thumb {
+  grid-area: thumb;
+  position: relative;
+  width: 72px;
+  height: 48px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #d7e3ee;
+}
+.slide-thumb img { width: 72px; height: 48px; object-fit: cover; border-radius: 8px; display: block; }
+.slide-copy { grid-area: copy; min-width: 0; }
+.slide-line { display: block; }
+.slide-title,
+.slot-badge,
+.trash { display: none; }
+.slide-row p { margin: 0; overflow-wrap: anywhere; }
+.slide-del { grid-area: del; position: relative; }
+.slot-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #00205b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .grid.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
 .search { max-width: 28rem; margin: 0.6rem 0 0.8rem; }
-.match-actions { display: flex; align-items: center; gap: 0.55rem; }
+.match-actions { display: flex; align-items: center; gap: 0.55rem; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
 .check { display: inline-flex; align-items: center; gap: 0.4rem; }
 .roles { display: flex; flex-wrap: wrap; gap: 0.45rem 0.85rem; align-items: center; }
 .name, .pending { display: block; margin-top: 0.2rem; }
+.panel :deep(input),
+.panel :deep(select),
+.panel :deep(textarea) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+@container (max-width: 719px) {
+  .users-board > .table { display: none; }
+  .user-cards { display: grid; gap: 12px; }
+  .publish { width: 100%; }
+  .slide-list {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+  .slide-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "thumb"
+      "copy";
+    gap: 8px;
+    align-items: start;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .slide-thumb,
+  .slide-thumb img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+  }
+  .slide-thumb img { object-fit: cover; }
+  .slot-badge { display: inline-block; }
+  .slide-line { display: none; }
+  .slide-title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    color: #00205b;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .slide-row p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .slide-del {
+    grid-area: thumb;
+    justify-self: end;
+    align-self: end;
+    z-index: 1;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    margin: 0 8px 8px 0;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .trash { display: block; }
+  .trash-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+@media (max-width: 719px) {
+  .row { flex-wrap: wrap; align-items: flex-start; }
+}
 @media (max-width: 860px) {
   .grid.two { grid-template-columns: 1fr; }
 }
