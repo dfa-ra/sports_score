@@ -5,7 +5,7 @@ import test from 'node:test'
 const src = readFileSync(new URL('../src/views/admin/AdminDashboard.vue', import.meta.url), 'utf8')
 
 function containerBlock() {
-  const marker = '@container (max-width: 719px) {'
+  const marker = '@container (max-width: 767px) {'
   const start = src.indexOf(marker)
   assert.notEqual(start, -1, `missing ${marker}`)
   let depth = 0

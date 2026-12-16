@@ -972,7 +972,7 @@ section.stack,
   max-width: 100%;
   box-sizing: border-box;
 }
-@container (max-width: 719px) {
+@container (max-width: 767px) {
   .users-board > .table { display: none; }
   .user-cards { display: grid; gap: 12px; }
   .publish { width: 100%; }
