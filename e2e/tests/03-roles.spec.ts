@@ -17,10 +17,12 @@ test(title({ id: 'P1' }, 'болельщик не ходит в /admin и /refer
   await injectSession(page, fan)
   await page.goto('/admin')
   await expect(page).not.toHaveURL(/\/admin/)
-  await expect(page.getByText(/нет доступа/i)).toBeVisible()
+  await expect(page).toHaveURL(/\/forbidden/)
+  await expect(page.getByText(/недостаточно прав|нет доступа/i)).toBeVisible()
   await page.goto('/referee')
   await expect(page).not.toHaveURL(/\/referee/)
-  await expect(page.getByText(/нет доступа/i)).toBeVisible()
+  await expect(page).toHaveURL(/\/forbidden/)
+  await expect(page.getByText(/недостаточно прав|нет доступа/i)).toBeVisible()
 })
 
 test(title({ id: 'P2' }, 'капитан не может править чужую команду'), check({ id: 'P2' }), async ({ page, request }) => {

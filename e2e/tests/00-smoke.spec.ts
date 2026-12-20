@@ -106,6 +106,15 @@ test(title({ id: 'S5' }, 'мобильная вёрстка 375×812 без го
     expect(await hasHorizontalOverflow(page), `${path} не должен горизонтально скроллиться на 375×812`).toBeFalsy()
   }
   await page.goto('/')
-  await expect(page.locator('nav.dock')).toBeVisible()
+  await waitForApp(page)
+  const sections = page.getByRole('navigation', { name: 'Разделы' })
+  if (await sections.isVisible()) {
+    await expect(sections).toBeVisible()
+  } else {
+    const menu = page.getByRole('button', { name: 'Открыть меню' })
+    await expect(menu, 'на 375px разделы открываются из бургера').toBeVisible()
+    await menu.click()
+    await expect(page.getByRole('link', { name: 'Турниры' }).first()).toBeVisible()
+  }
   expect(await hasHorizontalOverflow(page), 'мобильное меню не должно давать горизонтальный скролл').toBeFalsy()
 })

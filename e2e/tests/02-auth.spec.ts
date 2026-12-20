@@ -3,7 +3,7 @@ import { apiSend, errorMessage } from '../src/api'
 import { fanSession } from '../src/accounts'
 import { check, title } from '../src/check'
 import { generatedPassword, uniqueEmail } from '../src/env'
-import { fillRegisterFan, loginViaForm, russianError, waitForApp } from '../src/ui'
+import { fillRegisterFan, loginViaForm, passwordField, russianError, waitForApp } from '../src/ui'
 
 test(title({ id: 'R1' }, 'регистрация болельщика через форму → вход и профиль «Болельщик»'), check({ id: 'R1' }), async ({ page }) => {
   const email = uniqueEmail('form-fan')
@@ -21,7 +21,7 @@ test(title({ id: 'R2' }, 'регистрация игрока: без фото �
   await page.getByLabel('Имя').fill('Егор')
   await page.getByLabel('Фамилия').fill('Игроков')
   await page.getByLabel('Email').fill(uniqueEmail('form-player'))
-  await page.getByLabel('Пароль').fill(generatedPassword())
+  await passwordField(page).fill(generatedPassword())
   await page.getByRole('button', { name: 'Игрок' }).click()
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
   const error = page.locator('.form-error')
@@ -68,20 +68,19 @@ test(title({ id: 'R4', bugs: [10, 11, 12, 13, 14] }, 'пустые и кривы
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
   await expect(page.getByText(/please fill out this field/i)).toHaveCount(0)
   await expect(page.getByText(/please include an '@'/i)).toHaveCount(0)
-  const native = await page.locator('input:invalid').count()
-  const formError = page.locator('.form-error')
-  if (await formError.count()) {
-    expect(russianError(await formError.innerText())).toBeTruthy()
-  } else {
-    expect(native, 'пустые поля не должны оставаться на нативной английской валидации без русского текста').toBe(0)
-  }
+  await expect(page.getByText('Укажите имя')).toBeVisible()
+  await expect(page.getByText('Укажите фамилию')).toBeVisible()
+  await expect(page.getByText('Укажите почту')).toBeVisible()
+  await expect(page.getByText('Укажите пароль')).toBeVisible()
 
   await page.getByLabel('Имя').fill('Егор')
   await page.getByLabel('Фамилия').fill('Кривой')
   await page.getByLabel('Email').fill('not-an-email')
-  await page.getByLabel('Пароль').fill('short')
+  await passwordField(page).fill('short')
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
   await expect(page.getByText(/please include an '@'|please lengthen|please fill/i)).toHaveCount(0)
+  await expect(page.getByText('Укажите корректную почту')).toBeVisible()
+  await expect(page.getByText('Пароль должен быть от 8 до 100 символов')).toBeVisible()
 })
 
 test(title({ id: 'R5', bugs: [10, 11, 12, 13, 14] }, 'на отправке есть индикатор и кнопка блокируется'), check({ id: 'R5', bugs: [10, 11, 12, 13, 14] }), async ({ page }) => {
@@ -113,22 +112,23 @@ test(title({ id: 'R6', bugs: [10, 11, 12, 13, 14] }, 'после заявки н
   await page.getByLabel('Имя').fill('Егор')
   await page.getByLabel('Фамилия').fill('Заявитель')
   await page.getByLabel('Email').fill(uniqueEmail('role-request'))
-  await page.getByLabel('Пароль').fill(generatedPassword())
+  await passwordField(page).fill(generatedPassword())
   await page.getByRole('button', { name: 'Игрок' }).click()
   await page.locator('input[type="file"]').setInputFiles('fixtures/pixel.png')
   await expect(page.getByText(/фото загружено/i)).toBeVisible({ timeout: 15_000 })
   await page.getByRole('button', { name: 'Создать аккаунт' }).click()
+  await expect(page).toHaveURL(/\/$|\/profile/, { timeout: 20_000 })
   await page.goto('/profile')
   await waitForApp(page)
-  const chips = (await page.locator('.badge').allInnerTexts()).join(' ')
-  expect(chips.trim(), 'в профиле должна быть подпись роли').not.toBe('')
-  expect(chips, `после заявки на игрока не должно быть «Зритель/ЗРИТЕЛЬ»: ${chips}`).not.toMatch(/зритель/i)
+  const profile = await page.locator('main').innerText()
+  expect(profile, 'в профиле должна быть подпись роли или заявка').toMatch(/игрок|заявка на роль|права:/i)
+  expect(profile, `после заявки на игрока не должно быть «Зритель/ЗРИТЕЛЬ»: ${profile}`).not.toMatch(/зритель/i)
 })
 
 test(title({ id: 'R7' }, 'неверный пароль — ошибка; верный — вход; logout чистит сессию'), check({ id: 'R7' }), async ({ page, request }) => {
   const fan = await fanSession(request)
   await loginViaForm(page, fan.email, 'WrongPass1')
-  await expect(page.locator('.form-error')).toBeVisible()
+  await expect(page.getByText(/неверный email или пароль/i)).toBeVisible()
   await loginViaForm(page, fan.email, fan.password)
   await expect(page).not.toHaveURL(/\/login/)
   await page.goto('/profile')

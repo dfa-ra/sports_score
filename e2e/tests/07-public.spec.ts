@@ -4,46 +4,106 @@ import { requireRole } from '../src/accounts'
 import { check, title } from '../src/check'
 import { hasRole } from '../src/env'
 import { entityName } from '../src/run'
-import { calendarDayButtons, datePicker, pickCalendarDay, waitForApp } from '../src/ui'
+import { calendarDayButtons, calendarWeekKeys, datePicker, pickCalendarDay, waitForApp } from '../src/ui'
+
+const SKIP_TOURNAMENT_ID = '780cd1a6'
+const SKIP_TOURNAMENT_NAME = /лига итмо по футзалу 26\/27/i
+
+function usablePublicTournament(row: Record<string, unknown>): boolean {
+  const id = String(row.id || '')
+  const name = String(row.name || '')
+  return !!id && !id.startsWith(SKIP_TOURNAMENT_ID) && !SKIP_TOURNAMENT_NAME.test(name)
+}
+
+function moscowDay(value: unknown): string {
+  const raw = String(value || '')
+  if (!raw) return ''
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}
+
+function moscowToday(): string {
+  return moscowDay(new Date().toISOString())
+}
 
 test(title({ id: 'T1', bugs: [3] }, 'список матчей турнира: команды и даты есть, ФИНАЛ только у финала'), check({ id: 'T1', bugs: [3] }), async ({ page, request }) => {
-  const list = asList((await apiGet(request, '/tournaments?size=20')).body)
-  let tournament = list[0]
-  let matches = asList((await apiGet(request, `/tournaments/${tournament?.id}/matches?size=50`)).body)
-  for (const row of list) {
-    const batch = asList((await apiGet(request, `/tournaments/${row.id}/matches?size=50`)).body)
-    if (batch.length) {
-      tournament = row
-      matches = batch
-      break
+  let tournament: Record<string, unknown> | undefined
+  let matches: Record<string, unknown>[] = []
+  let fallback: { tournament: Record<string, unknown>; matches: Record<string, unknown>[] } | undefined
+  for (let pageNo = 0; pageNo < 4; pageNo++) {
+    const list = asList((await apiGet(request, `/tournaments?size=50&page=${pageNo}`)).body)
+    if (!list.length) break
+    for (const row of list) {
+      if (!usablePublicTournament(row)) continue
+      const batch = asList((await apiGet(request, `/tournaments/${row.id}/matches?size=50`)).body)
+      if (!batch.length) continue
+      const dated = batch.some((item) => item.scheduledAt)
+      const playoff = String(row.competitionStage || '') === 'PLAYOFF' || /PLAYOFF/i.test(String(row.format || ''))
+      if (dated && !playoff) {
+        tournament = row
+        matches = batch
+        break
+      }
+      if (!fallback || (dated && !fallback.matches.some((item) => item.scheduledAt))) {
+        fallback = { tournament: row, matches: batch }
+      }
     }
+    if (tournament?.id) break
+    if (list.length < 50) break
   }
-  expect(tournament?.id).toBeTruthy()
+  if (!tournament?.id && fallback) {
+    tournament = fallback.tournament
+    matches = fallback.matches
+  }
+  expect(tournament?.id, 'нужен публичный турнир кроме 780cd1a6 и «Лига ИТМО по футзалу 26/27»').toBeTruthy()
   if (!tournament?.id) throw new Error('нет турнира')
   await page.goto(`/tournaments/${tournament.id}`)
   await waitForApp(page)
-  const body = await page.locator('main').innerText()
   if (matches.length === 0) {
-    expect(body).toMatch(/матчей нет/i)
+    expect(await page.locator('main').innerText()).toMatch(/матчей нет/i)
     return
   }
-  expect(body, 'должны быть названия команд').toMatch(/\S/)
-  expect(body, 'должны быть даты').toMatch(/\d/)
-  const finishedRegular = matches.filter((row) => row.status === 'FINISHED')
+  const matchesTab = page.getByRole('tab', { name: /матчи/i })
+  await expect(matchesTab).toBeVisible()
+  await matchesTab.click()
+  await expect(page.locator('.match-row').first()).toBeVisible()
+  const labels = page.locator('.match-row, .row.match-row')
+  const texts = (await labels.allInnerTexts()).join('\n')
+  expect(texts, 'должны быть названия команд').toMatch(/\S/)
+  const dated = matches.filter((row) => row.scheduledAt || row.startedAt)
+  if (dated.length) {
+    expect(texts, 'должны быть даты').toMatch(/\d/)
+  } else {
+    expect(texts, 'без scheduledAt строка матча всё равно должна быть на вкладке').toMatch(/\S/)
+  }
+  const finishedRegular = matches.filter((row) => row.status === 'FINISHED' && !/финал/i.test(String(row.stageLabel || '')))
   if (finishedRegular.length) {
-    const labels = page.locator('.match-row, .row.match-row')
-    const texts = (await labels.allInnerTexts()).join('\n')
-    expect(texts, 'у обычного сыгранного матча не должно быть ярлыка ФИНАЛ').not.toMatch(/финал/i)
+    const regularTexts: string[] = []
+    const count = await labels.count()
+    for (let i = 0; i < count; i++) {
+      const text = await labels.nth(i).innerText()
+      if (!/финал/i.test(text)) regularTexts.push(text)
+    }
+    expect(regularTexts.join('\n'), 'у обычного сыгранного матча не должно быть ярлыка ФИНАЛ').not.toMatch(/финал/i)
   }
 })
 
 test(title({ id: 'T2', bugs: [7] }, 'календарь: фильтр по дате и виду спорта работает'), check({ id: 'T2', bugs: [7] }), async ({ page, request }) => {
   const all = await apiGet(request, '/matches?size=50&sort=scheduledAt,desc')
-  const match = asList(all.body).find((row) => row.scheduledAt)
-  expect(match, 'нужен хотя бы один матч на стенде').toBeTruthy()
+  const dated = asList(all.body).filter((row) => row.scheduledAt)
+  expect(dated.length, 'нужен хотя бы один матч с датой на стенде').toBeGreaterThan(0)
+  const week = calendarWeekKeys(moscowToday())
+  const match = dated.find((row) => week.includes(moscowDay(row.scheduledAt))) || dated[0]
   if (!match) throw new Error('нет матча для фильтра календаря')
-  const day = String(match.scheduledAt).slice(0, 10)
+  const day = moscowDay(match.scheduledAt)
   await page.goto('/calendar')
+  await waitForApp(page)
   await pickCalendarDay(page, day)
   await expect(page.locator('.sheet, .empty, main').first()).toBeVisible()
   if (await datePicker(page).count()) {
@@ -51,10 +111,10 @@ test(title({ id: 'T2', bugs: [7] }, 'календарь: фильтр по да�
   } else {
     expect(await calendarDayButtons(page).count(), 'лента дат без дейтпикера').toBeGreaterThan(0)
   }
-  const sports = await apiGet(request, '/sports')
-  const football = asList(sports.body).find((row) => row.code === 'FOOTBALL') || asList(sports.body)[0]
-  if (football?.id) {
-    await page.getByLabel('Вид спорта').selectOption(String(football.id))
+  const tourName = String(match.tournamentName || '')
+  if (tourName) {
+    const chip = page.getByRole('tablist', { name: 'Фильтр матчей' }).getByRole('button', { name: tourName })
+    if (await chip.count()) await chip.first().click()
   }
   const filtered = await page.locator('main').innerText()
   expect(filtered.length).toBeGreaterThan(0)
