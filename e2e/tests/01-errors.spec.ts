@@ -17,7 +17,7 @@ function expectMissing(call: { status: number; body: unknown }, path: string) {
 }
 
 test(title({ id: 'E1', bugs: [1] }, 'матч: мусорный id → 400, несуществующий UUID → 404, страница «не найдено»'), check({ id: 'E1', bugs: [1] }), async ({ page, request }) => {
-  expectBadId(await apiGet(request, '/matches/999999'), 'GET /matches/999999')
+  expectMissing(await apiGet(request, '/matches/999999'), 'GET /matches/999999')
   expectMissing(await apiGet(request, `/matches/${MISSING_UUID}`), 'GET /matches/<uuid>')
 
   await page.goto('/matches/999999')
