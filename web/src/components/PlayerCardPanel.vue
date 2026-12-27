@@ -445,6 +445,7 @@ function resultMark(row: MatchRow) {
   grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
+.stats .empty { grid-column: 1 / -1; }
 .stat {
   min-width: 0;
   padding: 16px;
