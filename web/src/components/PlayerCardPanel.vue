@@ -364,6 +364,7 @@ function resultMark(row: MatchRow) {
 }
 .club-pill {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   max-width: 100%;
@@ -371,19 +372,22 @@ function resultMark(row: MatchRow) {
   padding: 6px 12px 6px 6px;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 999px;
+  border-radius: 20px;
   color: #fff;
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
 }
+.club-pill :deep(.team-crest--fallback) {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
 .club-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 .club-sep, .club-role { color: rgba(255, 255, 255, 0.78); font-weight: 700; }
+.club-role { white-space: nowrap; }
 .hero-kpis {
   display: grid;
   grid-template-columns: repeat(3, minmax(96px, auto));
@@ -590,7 +594,17 @@ function resultMark(row: MatchRow) {
   .score-pill { font-size: 18px; padding: 6px 8px; }
 }
 
-@media (max-width: 820px) {
+@media (max-width: 860px) {
+  .hero {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .hero-kpis {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
   .game-row { display: none; }
   .games-card:not(.empty) {
     background: transparent;
@@ -660,8 +674,6 @@ function resultMark(row: MatchRow) {
   }
   .who h1 { font-size: 24px; }
   .hero-kpis {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
   }
   .kpi {
@@ -670,26 +682,6 @@ function resultMark(row: MatchRow) {
   }
   .kpi strong { font-size: 22px; }
   .kpi span { font-size: 10px; }
-  .game-row { display: none; }
-  .games-card:not(.empty) {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-    display: grid;
-    gap: 10px;
-  }
-  .mob-game {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
-    padding: 14px;
-    background: #fff;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-    color: inherit;
-    text-decoration: none;
-  }
 }
 
 @media (max-width: 480px) {
