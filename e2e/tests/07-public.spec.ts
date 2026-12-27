@@ -84,13 +84,13 @@ test(title({ id: 'T1', bugs: [3] }, 'список матчей турнира: �
   }
   const finishedRegular = matches.filter((row) => row.status === 'FINISHED' && !/финал/i.test(String(row.stageLabel || '')))
   if (finishedRegular.length) {
-    const regularTexts: string[] = []
-    const count = await labels.count()
-    for (let i = 0; i < count; i++) {
-      const text = await labels.nth(i).innerText()
-      if (!/финал/i.test(text)) regularTexts.push(text)
+    for (const match of finishedRegular) {
+      const id = String(match.id || '')
+      expect(id, 'у обычного сыгранного матча должен быть id').toBeTruthy()
+      const row = labels.filter({ has: page.locator(`a[href$="/matches/${id}"]`) })
+      await expect(row, `обычный сыгранный матч ${id} должен быть на вкладке`).toHaveCount(1)
+      await expect(row, `у обычного сыгранного матча ${id} не должно быть ярлыка ФИНАЛ`).not.toContainText(/финал/i)
     }
-    expect(regularTexts.join('\n'), 'у обычного сыгранного матча не должно быть ярлыка ФИНАЛ').not.toMatch(/финал/i)
   }
 })
 
