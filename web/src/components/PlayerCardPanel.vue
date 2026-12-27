@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ageLine, formatMatchDay, outcomeMark } from '../lib/format'
-import { unitWord } from '../lib/q2Players'
 import { matchInstant } from '../lib/match'
+import {
+  playerCardKpis,
+  playerCardMarks,
+  playerCardOutcomeClass,
+  playerCardScoreLine,
+  playerCardScoreParts,
+} from '../lib/playerCard'
 import { playerHeader } from '../lib/playerTitle'
 import { useAuthStore } from '../stores/auth'
 import ForfeitName from './ForfeitName.vue'
@@ -22,8 +28,8 @@ type MatchRow = {
   homeTeamLogoUrl?: string | null
   awayTeamLogoUrl?: string | null
   home?: boolean
-  homeScore?: number
-  awayScore?: number
+  homeScore?: number | null
+  awayScore?: number | null
   outcome?: string | null
   goals?: number
   assists?: number
@@ -55,9 +61,28 @@ defineEmits<{
 }>()
 
 const tab = ref<'games' | 'stats'>('games')
+const compactQuery = '(max-width: 720px)'
+const compact = ref(typeof window !== 'undefined' && window.matchMedia(compactQuery).matches)
+let compactMedia: MediaQueryList | null = null
+
+function syncCompact() {
+  compact.value = !!compactMedia?.matches
+}
+
+onMounted(() => {
+  compactMedia = window.matchMedia(compactQuery)
+  syncCompact()
+  compactMedia.addEventListener('change', syncCompact)
+})
+
+onUnmounted(() => {
+  compactMedia?.removeEventListener('change', syncCompact)
+})
+
 const header = computed(() => playerHeader(props.card))
 const name = computed(() => header.value.title)
 const age = computed(() => ageLine(props.card.dateOfBirth))
+const avatarSize = computed(() => (compact.value ? 76 : 108))
 const captainTeams = computed(() => {
   const raw = props.card?.captainTeams
   if (!Array.isArray(raw)) return []
@@ -81,24 +106,38 @@ const stats = computed(() => {
     .filter((item) => raw[item.key] !== undefined && raw[item.key] !== null)
     .map((item) => ({ ...item, value: raw[item.key] }))
 })
+const kpis = computed(() => playerCardKpis({
+  statistics: props.card?.statistics,
+  matchHistory: history.value,
+}))
 
-function marks(row: MatchRow) {
-  return [
-    row.minutesPlayed != null ? `${row.minutesPlayed}'` : null,
-    row.goals ? `${row.goals}Г` : null,
-    row.assists ? `${row.assists} ${unitWord(row.assists, 'assists')}` : null,
-    row.yellowCards ? `${row.yellowCards}Ж` : null,
-    row.redCards ? `${row.redCards}К` : null,
-  ].filter(Boolean).join(' · ')
+function matchDay(row: MatchRow) {
+  return formatMatchDay(matchInstant(row)).slice(0, 5)
+}
+
+function resultClass(row: MatchRow) {
+  return playerCardOutcomeClass(row.outcome)
 }
 </script>
 
 <template>
   <div class="wrap">
-    <div class="identity">
-      <PlayerAvatar :src="card.avatarUrl" :name="name" :first-name="card.firstName" :last-name="card.lastName" :size="76" tile />
+    <header class="hero">
+      <span class="hero-avatar">
+        <PlayerAvatar
+          :src="card.avatarUrl"
+          :name="name"
+          :first-name="card.firstName"
+          :last-name="card.lastName"
+          :size="avatarSize"
+          tile
+        />
+      </span>
       <div class="who">
-        <h1>{{ name }}</h1>
+        <div class="who-top">
+          <h1>{{ name }}</h1>
+          <button v-if="editable" class="pen" type="button" aria-label="Изменить" @click="$emit('edit')">✎</button>
+        </div>
         <p v-if="header.shirt" class="shirt">{{ header.shirt }}</p>
         <p v-if="age" class="meta">{{ age }}</p>
         <p v-if="card.jerseyNumber != null || !card.team" class="meta">
@@ -112,19 +151,36 @@ function marks(row: MatchRow) {
           <span class="captain-label">Капитан</span>
           <RouterLink :to="`/teams/${team.id}`">{{ team.name }}</RouterLink>
         </p>
+        <RouterLink v-if="card.team" class="club-pill" :to="`/teams/${card.team.id}`">
+          <TeamCrest :src="card.team.logoUrl" :name="card.team.name" :size="26" />
+          <span class="club-name">{{ card.team.name }}</span>
+          <span class="club-sep" aria-hidden="true">·</span>
+          <span class="club-role">{{ subtitle }}</span>
+        </RouterLink>
       </div>
-      <button v-if="editable" class="pen" type="button" aria-label="Изменить" @click="$emit('edit')">✎</button>
-    </div>
+      <div class="hero-kpis">
+        <div class="kpi">
+          <strong>{{ kpis.appearances }}</strong>
+          <span>Игры</span>
+        </div>
+        <div class="kpi kpi-goals">
+          <strong>{{ kpis.goals }}</strong>
+          <span>Голы</span>
+        </div>
+        <div class="kpi">
+          <strong>{{ kpis.assists }}</strong>
+          <span>Ассисты</span>
+        </div>
+      </div>
+    </header>
 
-    <RouterLink v-if="card.team" class="club-bar" :to="`/teams/${card.team.id}`">
-      <TeamCrest :src="card.team.logoUrl" :name="card.team.name" :size="22" />
-      <b>{{ card.team.name }}</b>
-      <span>{{ subtitle }}</span>
-    </RouterLink>
-
-    <div class="fs-tabs">
-      <button type="button" :class="{ on: tab === 'games' }" @click="tab = 'games'">Игры</button>
-      <button type="button" :class="{ on: tab === 'stats' }" @click="tab = 'stats'">Цифры</button>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" :aria-selected="tab === 'games'" :class="{ on: tab === 'games' }" @click="tab = 'games'">
+        Игры ({{ history.length }})
+      </button>
+      <button type="button" role="tab" :aria-selected="tab === 'stats'" :class="{ on: tab === 'stats' }" @click="tab = 'stats'">
+        Цифры
+      </button>
     </div>
 
     <div v-if="tab === 'stats'" class="stats">
@@ -135,158 +191,494 @@ function marks(row: MatchRow) {
       <p v-if="!stats.length" class="muted empty">Пока без цифр.</p>
     </div>
 
-    <div v-else class="games">
+    <div v-else class="games-card" :class="{ empty: !history.length }">
       <p v-if="!history.length" class="muted empty">Матчей пока нет.</p>
-      <RouterLink v-for="m in history" :key="m.matchId" class="game" :to="`/matches/${m.matchId}`">
-        <span class="when">{{ formatMatchDay(matchInstant(m)).slice(0, 5) }}</span>
-        <span class="sides">
-          <span :class="{ own: m.home }">
-            <TeamCrest :src="m.homeTeamLogoUrl" :name="m.homeTeamName" :size="16" />
+      <template v-else>
+        <RouterLink
+          v-for="m in history"
+          :key="`desk-${m.matchId}`"
+          class="game-row"
+          :to="`/matches/${m.matchId}`"
+        >
+          <span class="when">{{ matchDay(m) }}</span>
+          <span class="match-board">
+            <span class="side home" :class="{ own: m.home }">
+              <ForfeitName :match="m" side="home" :name="m.homeTeamName || ''" align="end" />
+              <TeamCrest :src="m.homeTeamLogoUrl" :name="m.homeTeamName" :size="32" />
+            </span>
+            <span class="score-pill">
+              <ScoreForfeit :match="m">{{ playerCardScoreLine(m) }}</ScoreForfeit>
+            </span>
+            <span class="side away" :class="{ own: !m.home }">
+              <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="32" />
+              <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" />
+            </span>
+          </span>
+          <span class="marks-col">
+            <span
+              v-for="mark in playerCardMarks(m)"
+              :key="mark.key"
+              class="chip"
+              :class="mark.key === 'goals' ? 'chip-goal' : `chip-${mark.key}`"
+            >
+              <i v-if="mark.key === 'goals'" class="dot-g" aria-hidden="true"></i>
+              <i v-else-if="mark.key === 'yellow'" class="dot-y" aria-hidden="true"></i>
+              <i v-else-if="mark.key === 'red'" class="dot-r" aria-hidden="true"></i>
+              {{ mark.text }}
+            </span>
+          </span>
+          <span
+            v-if="resultClass(m)"
+            class="res"
+            :class="resultClass(m)"
+          >{{ outcomeMark[m.outcome || ''] || m.outcome }}</span>
+          <span v-else class="res-slot" aria-hidden="true"></span>
+        </RouterLink>
+
+        <RouterLink
+          v-for="m in history"
+          :key="`mob-${m.matchId}`"
+          class="mob-game"
+          :to="`/matches/${m.matchId}`"
+        >
+          <span class="mob-top">
+            <span class="when">{{ matchDay(m) }}</span>
+            <span
+              v-if="resultClass(m)"
+              class="res"
+              :class="resultClass(m)"
+            >{{ outcomeMark[m.outcome || ''] || m.outcome }}</span>
+          </span>
+          <span class="mob-side" :class="{ own: m.home }">
+            <TeamCrest :src="m.homeTeamLogoUrl" :name="m.homeTeamName" :size="28" />
             <ForfeitName :match="m" side="home" :name="m.homeTeamName || ''" />
+            <ScoreForfeit :match="m">
+              <b class="mob-score">{{ playerCardScoreParts(m).home }}</b>
+            </ScoreForfeit>
           </span>
-          <span :class="{ own: !m.home }">
-            <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="16" />
+          <span class="mob-side" :class="{ own: !m.home }">
+            <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="28" />
             <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" />
+            <b class="mob-score">{{ playerCardScoreParts(m).away }}</b>
           </span>
-        </span>
-        <ScoreForfeit :match="m">
-          <span class="nums">
-            <b>{{ m.homeScore }}</b>
-            <b>{{ m.awayScore }}</b>
+          <span v-if="playerCardMarks(m).length" class="mob-chips">
+            <span
+              v-for="mark in playerCardMarks(m)"
+              :key="mark.key"
+              class="chip"
+              :class="mark.key === 'goals' ? 'chip-goal' : `chip-${mark.key}`"
+            >
+              <i v-if="mark.key === 'goals'" class="dot-g" aria-hidden="true"></i>
+              <i v-else-if="mark.key === 'yellow'" class="dot-y" aria-hidden="true"></i>
+              <i v-else-if="mark.key === 'red'" class="dot-r" aria-hidden="true"></i>
+              {{ mark.text }}
+            </span>
           </span>
-        </ScoreForfeit>
-        <span v-if="m.outcome" class="result" :class="m.outcome.toLowerCase()">{{ outcomeMark[m.outcome] || m.outcome }}</span>
-        <span v-if="marks(m)" class="marks">{{ marks(m) }}</span>
-      </RouterLink>
+        </RouterLink>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.wrap { display: grid; gap: 0; }
-.identity {
+.wrap {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-columns: auto 1fr auto;
-  gap: 0.75rem;
+  gap: 24px;
   align-items: center;
-  padding: 0.15rem 0 0.75rem;
+  margin-bottom: 20px;
+  padding: 28px 32px;
+  border-radius: 22px;
+  color: #fff;
+  background:
+    radial-gradient(circle at top right, rgba(76, 180, 229, 0.22), transparent 68%),
+    linear-gradient(125deg, #00205b 0%, #001433 100%);
+}
+.hero-avatar { display: grid; }
+.hero-avatar :deep(.player-avatar) {
+  border: 3px solid rgba(76, 180, 229, 0.65);
 }
 .who { min-width: 0; }
+.who-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
 .who h1 {
   margin: 0;
-  font-size: clamp(1.25rem, 5vw, 1.7rem);
-  line-height: 1.1;
+  min-width: 0;
+  color: #fff;
+  font-size: 36px;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
 }
 .shirt {
-  margin: 0.2rem 0 0;
-  color: var(--muted);
-  font-size: 0.82rem;
+  margin: 0.35rem 0 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.9rem;
   font-weight: 600;
 }
-.meta { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.86rem; }
-.captain-line {
+.meta {
   margin: 0.2rem 0 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.92rem;
+}
+.captain-line {
+  margin: 0.3rem 0 0;
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
   align-items: baseline;
   font-size: 0.9rem;
 }
-.captain-label { font-weight: 800; color: var(--navy); }
+.captain-label { font-weight: 800; color: #fff; }
 .captain-line a { color: var(--ice); font-weight: 700; }
 .pen {
+  flex: 0 0 auto;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--line);
-  background: #fff;
+  margin-left: auto;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 12px;
-  color: var(--navy);
+  color: #fff;
   font-size: 1.1rem;
   cursor: pointer;
 }
-.club-bar {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.55rem;
+.club-pill {
+  display: inline-flex;
   align-items: center;
-  padding: 0.65rem 0.75rem;
-  background: #f4f7fb;
-  border-radius: 10px;
-  color: inherit;
-  margin-bottom: 0.65rem;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 12px;
+  padding: 6px 12px 6px 6px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
 }
-.club-bar b { font-weight: 800; color: var(--navy); }
-.club-bar span { color: var(--muted); font-size: 0.86rem; }
+.club-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.club-sep, .club-role { color: rgba(255, 255, 255, 0.78); font-weight: 700; }
+.hero-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(96px, auto));
+  gap: 10px;
+}
+.kpi {
+  min-width: 96px;
+  padding: 12px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+.kpi strong {
+  display: block;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-goals strong { color: var(--ice); }
+.kpi span {
+  display: block;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tabs button {
+  min-height: 40px;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-weight: 800;
+  cursor: pointer;
+}
+.tabs button.on {
+  background: var(--ice);
+  border-color: var(--ice);
+  color: var(--navy-deep, #001433);
+}
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  padding: 0.65rem 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 .stat {
+  min-width: 0;
+  padding: 18px 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 0.6rem 0.7rem;
+  border-radius: 18px;
   background: #fff;
 }
 .stat span {
   display: block;
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 12px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.stat strong { font-size: 1.25rem; color: var(--navy); }
-.games { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.game {
+.stat strong {
+  display: block;
+  margin-top: 6px;
+  color: var(--navy);
+  font-size: 28px;
+  font-weight: 800;
+}
+.games-card {
+  min-width: 0;
+  max-width: 100%;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.game-row {
   display: grid;
-  grid-template-columns: 36px 1fr auto auto;
-  grid-template-areas:
-    "when sides nums mark"
-    "when marks nums mark";
-  gap: 0.15rem 0.55rem;
+  grid-template-columns: 74px minmax(0, 1fr) 220px 40px;
+  gap: 18px;
   align-items: center;
-  padding: 0.65rem 0.7rem;
+  min-width: 0;
+  padding: 18px 24px;
   border-bottom: 1px solid var(--line);
   color: inherit;
   text-decoration: none;
 }
-.game:last-child { border-bottom: 0; }
-.when { grid-area: when; color: var(--muted); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
-.sides { grid-area: sides; display: grid; gap: 0.18rem; min-width: 0; }
-.sides span {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.9rem;
-}
-.sides .own { font-weight: 800; color: var(--navy); }
-.nums {
-  grid-area: nums;
-  display: grid;
-  justify-items: end;
+.game-row:last-child { border-bottom: 0; }
+.game-row:hover { background: #f5f8fc; }
+.when {
+  color: var(--muted);
+  font-size: 15px;
   font-weight: 800;
-  color: var(--navy);
   font-variant-numeric: tabular-nums;
 }
-.marks { grid-area: marks; color: var(--muted); font-size: 0.72rem; }
-.result {
-  grid-area: mark;
-  width: 1.35rem;
-  height: 1.35rem;
+.match-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  min-width: 0;
+}
+.side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.side.home { justify-content: flex-end; text-align: right; }
+.side.away { justify-content: flex-start; }
+.side :deep(.name-stack) { flex: 1 1 auto; }
+.side.own,
+.side.own :deep(.name-text) {
+  font-weight: 800;
+  color: var(--navy);
+}
+.score-pill {
   display: grid;
   place-items: center;
-  border-radius: 4px;
-  color: #fff;
-  font-size: 0.68rem;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft, #f4f7fb);
+  color: var(--navy);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.marks-col {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eef3f8;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.chip-goal { background: #e3f4fc; color: var(--navy); }
+.dot-g {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ice);
+}
+.dot-y, .dot-r {
+  width: 8px;
+  height: 10px;
+  border-radius: 2px;
+}
+.dot-y { background: #e0b000; }
+.dot-r { background: var(--danger); }
+.res, .res-slot {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  font-size: 15px;
   font-weight: 800;
 }
-.result.win { background: #1b8a4a; }
-.result.draw { background: #c47b00; }
-.result.loss { background: var(--danger); }
+.res { color: #fff; }
+.res.win { background: #1b8a4a; }
+.res.draw { background: #c47b00; }
+.res.loss { background: var(--danger); }
+.mob-game { display: none; }
 .empty { padding: 0.85rem; margin: 0; }
+
+@media (max-width: 960px) {
+  .game-row {
+    grid-template-columns: 64px minmax(0, 1fr) minmax(0, 160px) 36px;
+    gap: 12px;
+    padding: 16px 16px;
+  }
+  .match-board {
+    grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .score-pill { font-size: 18px; padding: 6px 8px; }
+}
+
+@media (max-width: 820px) {
+  .game-row { display: none; }
+  .games-card:not(.empty) {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    display: grid;
+    gap: 10px;
+  }
+  .mob-game {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .mob-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .mob-game .when { font-size: 13px; }
+  .mob-game .res {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    font-size: 13px;
+  }
+  .mob-side {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    font-size: 16px;
+  }
+  .mob-side.own,
+  .mob-side.own :deep(.name-text) {
+    font-weight: 800;
+    color: var(--navy);
+  }
+  .mob-score {
+    color: var(--navy);
+    font-size: 20px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .mob-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #edf2f7;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 16px;
+  }
+  .who h1 { font-size: 24px; }
+  .hero-kpis {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .kpi {
+    min-width: 0;
+    padding: 10px 8px;
+  }
+  .kpi strong { font-size: 22px; }
+  .kpi span { font-size: 10px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-row { display: none; }
+  .games-card:not(.empty) {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+    display: grid;
+    gap: 10px;
+  }
+  .mob-game {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    color: inherit;
+    text-decoration: none;
+  }
+}
 </style>
