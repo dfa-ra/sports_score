@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ageLine, formatMatchDay, outcomeMark } from '../lib/format'
+import { ageLine, formatMatchDay } from '../lib/format'
 import { matchInstant } from '../lib/match'
 import {
+  playerCardHasKpis,
   playerCardKpis,
   playerCardMarks,
   playerCardOutcomeClass,
+  playerCardOutcomeMark,
   playerCardScoreLine,
   playerCardScoreParts,
 } from '../lib/playerCard'
@@ -106,9 +108,9 @@ const stats = computed(() => {
     .filter((item) => raw[item.key] !== undefined && raw[item.key] !== null)
     .map((item) => ({ ...item, value: raw[item.key] }))
 })
+const showKpis = computed(() => playerCardHasKpis(props.card?.statistics))
 const kpis = computed(() => playerCardKpis({
   statistics: props.card?.statistics,
-  matchHistory: history.value,
 }))
 
 function matchDay(row: MatchRow) {
@@ -118,11 +120,15 @@ function matchDay(row: MatchRow) {
 function resultClass(row: MatchRow) {
   return playerCardOutcomeClass(row.outcome)
 }
+
+function resultMark(row: MatchRow) {
+  return playerCardOutcomeMark(row.outcome)
+}
 </script>
 
 <template>
   <div class="wrap">
-    <header class="hero">
+    <header class="hero" :class="{ 'no-kpis': !showKpis, 'no-team': !card.team }">
       <span class="hero-avatar">
         <PlayerAvatar
           :src="card.avatarUrl"
@@ -158,7 +164,7 @@ function resultClass(row: MatchRow) {
           <span class="club-role">{{ subtitle }}</span>
         </RouterLink>
       </div>
-      <div class="hero-kpis">
+      <div v-if="showKpis" class="hero-kpis">
         <div class="kpi">
           <strong>{{ kpis.appearances }}</strong>
           <span>Игры</span>
@@ -176,7 +182,7 @@ function resultClass(row: MatchRow) {
 
     <div class="tabs" role="tablist">
       <button type="button" role="tab" :aria-selected="tab === 'games'" :class="{ on: tab === 'games' }" @click="tab = 'games'">
-        Игры ({{ history.length }})
+        Игры
       </button>
       <button type="button" role="tab" :aria-selected="tab === 'stats'" :class="{ on: tab === 'stats' }" @click="tab = 'stats'">
         Цифры
@@ -211,7 +217,7 @@ function resultClass(row: MatchRow) {
             </span>
             <span class="side away" :class="{ own: !m.home }">
               <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="32" />
-              <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" />
+              <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" align="start" />
             </span>
           </span>
           <span class="marks-col">
@@ -231,7 +237,7 @@ function resultClass(row: MatchRow) {
             v-if="resultClass(m)"
             class="res"
             :class="resultClass(m)"
-          >{{ outcomeMark[m.outcome || ''] || m.outcome }}</span>
+          >{{ resultMark(m) }}</span>
           <span v-else class="res-slot" aria-hidden="true"></span>
         </RouterLink>
 
@@ -247,18 +253,18 @@ function resultClass(row: MatchRow) {
               v-if="resultClass(m)"
               class="res"
               :class="resultClass(m)"
-            >{{ outcomeMark[m.outcome || ''] || m.outcome }}</span>
+            >{{ resultMark(m) }}</span>
           </span>
           <span class="mob-side" :class="{ own: m.home }">
             <TeamCrest :src="m.homeTeamLogoUrl" :name="m.homeTeamName" :size="28" />
-            <ForfeitName :match="m" side="home" :name="m.homeTeamName || ''" />
+            <ForfeitName :match="m" side="home" :name="m.homeTeamName || ''" align="start" />
             <ScoreForfeit :match="m">
               <b class="mob-score">{{ playerCardScoreParts(m).home }}</b>
             </ScoreForfeit>
           </span>
           <span class="mob-side" :class="{ own: !m.home }">
             <TeamCrest :src="m.awayTeamLogoUrl" :name="m.awayTeamName" :size="28" />
-            <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" />
+            <ForfeitName :match="m" side="away" :name="m.awayTeamName || ''" align="start" />
             <b class="mob-score">{{ playerCardScoreParts(m).away }}</b>
           </span>
           <span v-if="playerCardMarks(m).length" class="mob-chips">
@@ -302,6 +308,7 @@ function resultClass(row: MatchRow) {
     radial-gradient(circle at top right, rgba(76, 180, 229, 0.22), transparent 68%),
     linear-gradient(125deg, #00205b 0%, #001433 100%);
 }
+.hero.no-kpis { grid-template-columns: auto minmax(0, 1fr); }
 .hero-avatar { display: grid; }
 .hero-avatar :deep(.player-avatar) {
   border: 3px solid rgba(76, 180, 229, 0.65);
@@ -340,17 +347,19 @@ function resultClass(row: MatchRow) {
   font-size: 0.9rem;
 }
 .captain-label { font-weight: 800; color: #fff; }
-.captain-line a { color: var(--ice); font-weight: 700; }
+.captain-line a { color: #7fd0f5; font-weight: 700; }
 .pen {
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
   margin-left: auto;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 12px;
   color: #fff;
-  font-size: 1.1rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 .club-pill {
@@ -429,14 +438,14 @@ function resultClass(row: MatchRow) {
 }
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 .stat {
   min-width: 0;
-  padding: 18px 16px;
+  padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: #fff;
 }
 .stat span {
@@ -537,6 +546,8 @@ function resultClass(row: MatchRow) {
   white-space: nowrap;
 }
 .chip-goal { background: #e3f4fc; color: var(--navy); }
+.chip-red { background: #fdecea; color: #b42318; }
+.chip-minutes { background: #f4f7fb; color: var(--navy); }
 .dot-g {
   width: 7px;
   height: 7px;
@@ -545,11 +556,11 @@ function resultClass(row: MatchRow) {
 }
 .dot-y, .dot-r {
   width: 8px;
-  height: 10px;
+  height: 11px;
   border-radius: 2px;
 }
 .dot-y { background: #e0b000; }
-.dot-r { background: var(--danger); }
+.dot-r { background: #d94b3d; }
 .res, .res-slot {
   width: 36px;
   height: 36px;
@@ -659,7 +670,6 @@ function resultClass(row: MatchRow) {
   }
   .kpi strong { font-size: 22px; }
   .kpi span { font-size: 10px; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-row { display: none; }
   .games-card:not(.empty) {
     background: transparent;
@@ -680,5 +690,9 @@ function resultClass(row: MatchRow) {
     color: inherit;
     text-decoration: none;
   }
+}
+
+@media (max-width: 480px) {
+  .stats { grid-template-columns: repeat(2, 1fr); }
 }
 </style>

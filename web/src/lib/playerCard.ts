@@ -12,6 +12,8 @@ export type PlayerCardMark = {
   text: string
 }
 
+const KPI_KEYS = ['appearances', 'goals', 'assists'] as const
+
 function finiteCount(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, Math.trunc(value))
   if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) {
@@ -20,17 +22,30 @@ function finiteCount(value: unknown): number | null {
   return null
 }
 
-/** Hero figures. Missing statistics still print 0, or the match list length for games. */
+function statisticsRecord(statistics: unknown): Record<string, unknown> | null {
+  if (!statistics || typeof statistics !== 'object') return null
+  return statistics as Record<string, unknown>
+}
+
+function fieldPresent(raw: Record<string, unknown> | null, key: string) {
+  if (!raw) return false
+  const value = raw[key]
+  return value !== undefined && value !== null && value !== ''
+}
+
+/** Show the hero KPI block only when statistics has at least one of the three figures. */
+export function playerCardHasKpis(statistics: unknown): boolean {
+  const raw = statisticsRecord(statistics)
+  return KPI_KEYS.some((key) => fieldPresent(raw, key))
+}
+
+/** Hero figures from statistics. A missing field among the three is 0. */
 export function playerCardKpis(card: {
   statistics?: unknown
-  matchHistory?: unknown
 } | null | undefined): PlayerCardKpis {
-  const history = Array.isArray(card?.matchHistory) ? card.matchHistory : []
-  const raw = card?.statistics && typeof card.statistics === 'object'
-    ? card.statistics as Record<string, unknown>
-    : null
+  const raw = statisticsRecord(card?.statistics)
   return {
-    appearances: finiteCount(raw?.appearances) ?? history.length,
+    appearances: finiteCount(raw?.appearances) ?? 0,
     goals: finiteCount(raw?.goals) ?? 0,
     assists: finiteCount(raw?.assists) ?? 0,
   }
@@ -81,7 +96,7 @@ export function playerCardMarks(row: {
   const yellow = finiteCount(row?.yellowCards)
   const red = finiteCount(row?.redCards)
   const minutes = finiteCount(row?.minutesPlayed)
-  if (goals) marks.push({ key: 'goals', text: `${goals}Г` })
+  if (goals) marks.push({ key: 'goals', text: `${goals} ${unitWord(goals, 'goals')}` })
   if (assists) marks.push({ key: 'assists', text: `${assists} ${unitWord(assists, 'assists')}` })
   if (yellow) marks.push({ key: 'yellow', text: `${yellow}Ж` })
   if (red) marks.push({ key: 'red', text: `${red}К` })
@@ -94,5 +109,13 @@ export function playerCardOutcomeClass(outcome?: string | null): 'win' | 'draw' 
   if (value === 'WIN') return 'win'
   if (value === 'DRAW') return 'draw'
   if (value === 'LOSS') return 'loss'
+  return ''
+}
+
+export function playerCardOutcomeMark(outcome?: string | null): string {
+  const kind = playerCardOutcomeClass(outcome)
+  if (kind === 'win') return 'В'
+  if (kind === 'draw') return 'Н'
+  if (kind === 'loss') return 'П'
   return ''
 }
