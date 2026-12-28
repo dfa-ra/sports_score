@@ -286,18 +286,72 @@ export function recapIsEmpty(payload: RecapPayload | null | undefined): boolean 
     && !present(payload.personal)
 }
 
+export function recapClutchGoals(payload?: RecapPayload | null): number | null {
+  const n = recapFinite(payload?.goalsByTime?.lastTwoMinutesGoals)
+  return n != null && n > 0 ? n : null
+}
+
+export function recapHottestDay(payload?: RecapPayload | null): RecapFunStats['hottestDay'] | null {
+  const day = payload?.funStats?.hottestDay
+  if (!day) return null
+  if (!recapHotDay(day.date) && recapFinite(day.goals) == null && recapFinite(day.matches) == null) return null
+  return day
+}
+
+export type RecapCharacterTileId = 'sniper' | 'hatTricks' | 'ironMan' | 'fairPlay'
+
+export type RecapCharacterTile = {
+  id: RecapCharacterTileId
+  wide: boolean
+}
+
+export type RecapCharacterLayout = {
+  hero: 'clutch' | 'hotDay' | null
+  tiles: RecapCharacterTile[]
+  hotBar: boolean
+}
+
+function recapHasSniper(row?: RecapFunStats['bestGoalsPerMatch']): boolean {
+  return Boolean(row?.playerName?.trim())
+}
+
+function recapHasHatTricks(row?: RecapFunStats['hatTricks']): boolean {
+  if (!row) return false
+  return recapFinite(row.total) != null || Boolean(row.leader?.playerName?.trim())
+}
+
+function recapHasIronMan(row?: RecapFunStats['ironMan']): boolean {
+  return Boolean(row?.playerName?.trim())
+}
+
+function recapHasFairPlay(row?: RecapFunStats['fairPlayTeam']): boolean {
+  return Boolean(row?.teamName?.trim())
+}
+
+export function recapCharacterLayout(payload?: RecapPayload | null): RecapCharacterLayout {
+  const clutch = recapClutchGoals(payload) != null
+  const hot = recapHottestDay(payload) != null
+  const hero: RecapCharacterLayout['hero'] = clutch ? 'clutch' : (hot ? 'hotDay' : null)
+  const fun = payload?.funStats
+  const tiles: RecapCharacterTile[] = []
+  if (recapHasSniper(fun?.bestGoalsPerMatch)) tiles.push({ id: 'sniper', wide: false })
+  if (recapHasHatTricks(fun?.hatTricks)) tiles.push({ id: 'hatTricks', wide: false })
+  if (recapHasIronMan(fun?.ironMan)) tiles.push({ id: 'ironMan', wide: false })
+  if (recapHasFairPlay(fun?.fairPlayTeam)) tiles.push({ id: 'fairPlay', wide: false })
+  if (tiles.length % 2 === 1) tiles[tiles.length - 1].wide = true
+  return { hero, tiles, hotBar: clutch && hot }
+}
+
 export function recapHasCharacter(payload: RecapPayload | null | undefined): boolean {
   if (!payload) return false
-  if (payload.goalsByTime?.lastTwoMinutesGoals != null && Number.isFinite(payload.goalsByTime.lastTwoMinutesGoals)) {
-    return true
-  }
+  if (recapClutchGoals(payload) != null) return true
   const fun = payload.funStats
   if (!fun) return false
-  return fun.bestGoalsPerMatch != null
-    || fun.hatTricks != null
-    || fun.ironMan != null
-    || fun.fairPlayTeam != null
-    || fun.hottestDay != null
+  return recapHasSniper(fun.bestGoalsPerMatch)
+    || recapHasHatTricks(fun.hatTricks)
+    || recapHasIronMan(fun.ironMan)
+    || recapHasFairPlay(fun.fairPlayTeam)
+    || recapHottestDay(payload) != null
 }
 
 /** Builds the Wrapped v3 deck: seven dense slides plus an optional personal card. */
@@ -418,6 +472,48 @@ export function recapFairPlayLine(team?: RecapFunStats['fairPlayTeam']): string 
   }
   const rate = recapRateLabel(team.cardsPerMatch)
   if (rate) parts.push(`${rate} за матч`)
+  return parts.join(' · ')
+}
+
+export function recapFairPlaySub(team?: RecapFunStats['fairPlayTeam']): string {
+  if (!team) return ''
+  const cards = recapFinite(team.cards)
+  const matches = recapFinite(team.matches)
+  const parts: string[] = []
+  if (cards != null) parts.push(`${cards} ${countLabel(cards, 'карточка', 'карточки', 'карточек')}`)
+  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
+  return parts.join(' · ')
+}
+
+export function recapFairPlayValue(team?: RecapFunStats['fairPlayTeam']): string {
+  const rate = recapRateLabel(team?.cardsPerMatch)
+  if (rate) return rate
+  const cards = recapFinite(team?.cards)
+  return cards != null ? String(cards) : ''
+}
+
+export function recapSniperMeta(row?: RecapFunStats['bestGoalsPerMatch']): string {
+  if (!row) return ''
+  const parts: string[] = []
+  const team = (row.teamName || '').trim()
+  if (team) parts.push(team)
+  const apps = recapFinite(row.appearances)
+  if (apps != null && apps > 0) parts.push(`${apps} ${countLabel(apps, 'игра', 'игры', 'игр')}`)
+  return parts.join(' · ')
+}
+
+export function recapSniperValue(row?: RecapFunStats['bestGoalsPerMatch']): string {
+  if (!row) return ''
+  return recapRateLabel(row.goalsPerMatch) || recapGoalsPerMatch(row.goals, row.appearances)
+}
+
+export function recapHotDayLine(day?: RecapFunStats['hottestDay']): string {
+  if (!day) return ''
+  const parts: string[] = []
+  const date = recapHotDay(day.date)
+  if (date) parts.push(date)
+  const matches = recapFinite(day.matches)
+  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
   return parts.join(' · ')
 }
 

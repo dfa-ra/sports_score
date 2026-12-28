@@ -203,6 +203,29 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(attack.display).toBe('flex')
       expect(attack.justify).toBe('space-between')
     }
+    if (title === 'Валидол и характер 2026') {
+      const bento = page.locator('.bento')
+      const columns = await bento.evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+      expect(columns.split(' ').length).toBe(2)
+      await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
+      await expect(page.locator('.hero-num')).toHaveText('9')
+      await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
+      await expect(page.getByText('🎯 Хет-трики года')).toBeVisible()
+      await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+      await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+      await expect(page.getByText('📅 Самый горячий игровой день')).toBeVisible()
+      await expect(page.locator('.bento-tile.bar .bento-num')).toHaveText('22')
+      await expect(page.locator('.bento-tile.bar')).toContainText('15 ноя')
+      await expect(page.getByText('📅 Самый горячий день')).toHaveCount(0)
+      await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+      await expect(page.locator('.bento-tile.fairPlay .player-avatar')).toHaveCount(0)
+      const overflow = await page.locator('.body.character').evaluate((el) => ({
+        y: el.scrollHeight - el.clientHeight,
+        x: el.scrollWidth - el.clientWidth,
+      }))
+      expect(overflow.y).toBeLessThanOrEqual(1)
+      expect(overflow.x).toBeLessThanOrEqual(1)
+    }
     if (title === 'УДАЧИ В 2027 ГОДУ!') {
       await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
       await expect(page.getByText('Суммарно по всем турнирам второй половины 2026 года')).toBeVisible()
@@ -356,6 +379,14 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await page.mouse.click(width - 20, 400)
       await expect(page.getByRole('heading', { name: title })).toBeVisible()
       await noPageScroll(page)
+      if (title === 'Валидол и характер 2026') {
+        await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
+        await expect(page.locator('.bento-cards')).toHaveCSS('grid-template-columns', /.+ .+/)
+        await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+        const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
+        expect(size).toBe('52px')
+        await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_s6_${width}.png`, fullPage: true })
+      }
     }
     await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'На главную' })).toBeVisible()
@@ -364,6 +395,31 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
     await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_v3_${width}.png`, fullPage: true })
   }
+})
+
+test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 right grid', async ({ page }) => {
+  const onDev = {
+    ...recap,
+    goalsByTime: { ...recap.goalsByTime, lastTwoMinutesGoals: 0 },
+  }
+  await page.addInitScript(() => localStorage.setItem('ny2027_splash_seen', '1'))
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/recap/2026')) return json(route, onDev)
+    return json(route, {})
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/recap/2026')
+  for (let i = 0; i < 5; i += 1) await page.locator('.side.next').click()
+  await expect(page.getByRole('heading', { name: 'Валидол и характер 2026' })).toBeVisible()
+  await expect(page.getByText('📅 Самый горячий день')).toBeVisible()
+  await expect(page.locator('.hero-num')).toHaveText('22')
+  await expect(page.getByText('🔥 Концовка · последние 2 мин')).toHaveCount(0)
+  await expect(page.getByText('📅 Самый горячий игровой день')).toHaveCount(0)
+  await expect(page.locator('.bento-cards .bento-tile')).toHaveCount(4)
+  await expect(page.locator('.bento-tile.wide')).toHaveCount(0)
+  await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+  await noPageScroll(page)
 })
 
 test('the same biggest win and highest scoring match collapse into one board', async ({ page }) => {

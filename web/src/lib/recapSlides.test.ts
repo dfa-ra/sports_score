@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   comebackBallWord,
   gameMinute,
+  recapClutchGoals,
   recapCommonScoreLine,
   recapFairPlayLine,
   recapFinite,
@@ -172,6 +173,14 @@ test('character slide appears for fun stats or last-two-minute goals and hides w
     recapSlides(oldBackend).map((slide) => slide.id),
     ['summary', 'timing', 'final'],
   )
+
+  const zeroClutch: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    goalsByTime: { lastTwoMinutesGoals: 0 },
+  }
+  assert.equal(recapClutchGoals(zeroClutch), null)
+  assert.equal(recapHasCharacter(zeroClutch), false)
 })
 
 test('optional v3 numbers never print NaN, null or undefined', () => {
