@@ -62,16 +62,7 @@ async function mockApi(page: Page) {
     if (path.endsWith('/home/overview')) {
       return json(route, {
         generatedAt: '2026-12-28T12:00:00Z',
-        next: {
-          id: 'next-1',
-          tournamentId: 'cup-a',
-          tournamentName: 'Зимний кубок',
-          tournamentShortName: 'Зимний',
-          scheduledAt: '2027-01-05T14:00:00Z',
-          status: 'SCHEDULED',
-          homeTeamName: 'Физтех',
-          awayTeamName: 'Кронверк',
-        },
+        next: null,
         live: [],
         upcoming: [],
         recent: [],
@@ -131,10 +122,16 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
   const box = await card.boundingBox()
   expect(box?.width).toBeLessThanOrEqual(960)
   expect(box?.width).toBeGreaterThan(800)
-  expect(box?.height).toBeGreaterThanOrEqual(530)
-  expect(box?.height).toBeLessThanOrEqual(900 * 0.82 + 2)
-  const columns = await page.locator('.body').evaluate((el) => getComputedStyle(el).gridTemplateColumns)
-  expect(columns.split(' ').length).toBe(2)
+  expect(box?.height).toBeGreaterThanOrEqual(468)
+  expect(box?.height).toBeLessThanOrEqual(552)
+  const bodyStyle = await page.locator('.body').evaluate((el) => {
+    const style = getComputedStyle(el)
+    return { columns: style.gridTemplateColumns, align: style.alignItems }
+  })
+  expect(bodyStyle.columns.split(' ').length).toBe(2)
+  expect(bodyStyle.align).toBe('center')
+  const stackMargin = await page.locator('.stack').evaluate((el) => getComputedStyle(el).marginTop)
+  expect(stackMargin).toBe('0px')
   await expect(page.locator('.side.prev')).toBeVisible()
   const arrow = await page.locator('.side.next').boundingBox()
   expect(arrow?.width).toBe(48)
@@ -147,19 +144,53 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
     await page.locator('.side.next').click()
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     await noPageScroll(page)
+    if (title === 'Команды и «Стена»') {
+      const attack = await page.locator('.hero-person.spread').evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { justify: style.justifyContent, width: style.width, display: style.display }
+      })
+      expect(attack.display).toBe('flex')
+      expect(attack.justify).toBe('space-between')
+    }
+    if (title === 'С наступающим 2027!') {
+      const finalBox = await card.boundingBox()
+      expect(finalBox?.height).toBeGreaterThanOrEqual(478)
+      expect(finalBox?.height).toBeLessThanOrEqual(522)
+    }
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_1440_s${i + 2}.png`, fullPage: true })
   }
 })
 
 test('home gold recap pill and header garland sit on one gradient', async ({ page }) => {
   await mockApi(page)
+  mkdirSync('/opt/cursor/artifacts', { recursive: true })
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/')
   await expect(page.getByRole('link', { name: '✦ Итоги года 2026 →' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Лига ИТМО' })).toBeVisible()
   await expect(page.locator('.garland svg')).toBeVisible()
   await expect(page.locator('.garland svg')).not.toHaveAttribute('preserveAspectRatio', 'none')
-  mkdirSync('/opt/cursor/artifacts', { recursive: true })
+  const mobilePill = await page.locator('.ny-pill').evaluate((el) => {
+    const pill = el.getBoundingClientRect()
+    const title = document.querySelector('.hero-copy h1')?.getBoundingClientRect()
+    return { pill, title }
+  })
+  expect(mobilePill.pill.y).toBeGreaterThan((mobilePill.title?.bottom || 0) - 1)
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_375.png', fullPage: false })
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: '✦ Итоги года 2026 →' })).toBeVisible()
+  const desktop = await page.evaluate(() => {
+    const pill = document.querySelector('.ny-pill')?.getBoundingClientRect()
+    const copy = document.querySelector('.hero-copy')?.getBoundingClientRect()
+    const card = document.querySelector('.hero-card')?.getBoundingClientRect()
+    return { pill, copy, card }
+  })
+  expect(desktop.pill && desktop.copy && desktop.card).toBeTruthy()
+  expect(desktop.pill!.x).toBeGreaterThan(desktop.copy!.right - 8)
+  expect(desktop.pill!.x).toBeGreaterThan((desktop.card!.x + desktop.card!.width / 2) - 40)
+  await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_1440.png', fullPage: false })
 })
 
 test('mobile recap taps the right side for the next slide and the left side to go back', async ({ page }) => {
@@ -187,16 +218,19 @@ test('home page below the navy header stays light so section titles read', async
       const running = document.querySelector('.running-block h2')
       const matches = document.querySelector('.matches-block h2')
       const band = document.querySelector('.home-v2 .band')
+      const stats = document.querySelector('.home-v2 .stats')
       return {
         pageBg,
         headerBg: header ? getComputedStyle(header).backgroundColor : '',
         runningColor: running ? getComputedStyle(running).color : '',
         matchesColor: matches ? getComputedStyle(matches).color : '',
         bandBg: band ? getComputedStyle(band).backgroundColor : '',
+        statsBg: stats ? getComputedStyle(stats).backgroundColor : '',
       }
     })
     expect(colors.headerBg).toBe('rgb(0, 32, 91)')
-    expect(colors.bandBg === 'rgba(0, 0, 0, 0)' || colors.bandBg === 'transparent').toBeTruthy()
+    expect(colors.bandBg).toBe('rgb(0, 32, 91)')
+    expect(colors.statsBg).toBe('rgb(255, 255, 255)')
     const runningRgb = colors.runningColor.match(/\d+/g)?.map(Number) || []
     expect((runningRgb[0] || 0) + (runningRgb[1] || 0) + (runningRgb[2] || 0)).toBeLessThan(180)
     const pageRgb = colors.pageBg.match(/\d+/g)?.map(Number) || []

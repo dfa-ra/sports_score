@@ -358,7 +358,7 @@ onUnmounted(() => {
           <div class="lead">
             <p class="kicker">Клубы</p>
             <h1>Команды и «Стена»</h1>
-            <div v-if="payload?.teamRecords?.bestAttack" class="glass gold hero-person">
+            <div v-if="payload?.teamRecords?.bestAttack" class="glass gold hero-person spread">
               <div class="who">
                 <span class="rank">Самая забивная команда</span>
                 <b>{{ payload.teamRecords.bestAttack.teamName }}</b>
@@ -679,6 +679,12 @@ h1 {
   gap: 10px;
   padding: 12px;
 }
+.hero-person.spread {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  width: 100%;
+}
 .hero-person .who { display: flex; flex-direction: column; gap: 2px; }
 .rank { color: #ffe599; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .haul {
@@ -891,13 +897,18 @@ h1 {
   .card {
     width: calc(100vw - 140px);
     max-width: 960px;
-    height: 82vh;
-    min-height: 540px;
-    max-height: 82vh;
+    height: auto;
+    min-height: 470px;
+    max-height: 550px;
     border-radius: 28px;
-    padding: 22px 34px 30px;
+    padding: 20px 36px 32px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     box-sizing: border-box;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .card:has(.body.final) {
+    min-height: 480px;
+    max-height: 520px;
   }
   .top { padding: 0; }
   .body {
@@ -909,8 +920,22 @@ h1 {
     grid-template-columns: 1.08fr 0.92fr;
     gap: 32px;
     align-items: center;
+    justify-items: stretch;
+  }
+  .body:not(.final) .lead,
+  .body:not(.final) .stack {
+    align-self: center;
   }
   .stack { margin-top: 0; }
+  .glass { padding: 16px 20px; }
+  .giant { font-size: 80px; }
+  h1 { font-size: 32px; }
+  .body.final {
+    height: auto;
+    justify-content: center;
+    gap: 24px;
+  }
+  .final-main { flex: 0 0 auto; }
   .side {
     display: grid;
     place-items: center;
@@ -926,17 +951,18 @@ h1 {
     flex-direction: row;
     justify-content: center;
     gap: 12px;
-    width: min(520px, 100%);
+    width: auto;
+    max-width: 100%;
+    margin-top: 0;
   }
   .final-actions .primary,
   .final-actions .secondary {
     margin-top: 0;
     width: auto;
-    min-width: 200px;
-    flex: 1 1 0;
+    min-width: 0;
+    flex: 0 0 auto;
   }
   .hist-plot { height: 180px; }
   .bar-col i { max-width: 22px; }
-  h1 { font-size: 1.85rem; }
 }
 </style>

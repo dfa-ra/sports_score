@@ -290,14 +290,14 @@ onUnmounted(() => {
         </div>
         <div v-else-if="offseason || plainHero" class="hero-card hero-state">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
-          <div>
-            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
+          <div class="hero-copy">
             <h1>{{ SITE_NAME }}</h1>
             <div class="acts">
               <RouterLink class="hv-btn" to="/calendar">Игры</RouterLink>
               <RouterLink class="hv-btn ghost" to="/tournaments">Турниры</RouterLink>
             </div>
           </div>
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <div v-if="plainHero && livePreview.length" class="livebar">
             <span class="st live on-dark">Live сейчас</span>
             <RouterLink v-for="match in livePreview" :key="match.id" class="lv" :class="{ paused: match.status === 'PAUSED' }" :to="`/matches/${match.id}`">
@@ -309,8 +309,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="hero-card hero-match" :class="{ 'has-live': livePreview.length }">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
-          <div>
-            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
+          <div class="hero-copy">
             <p class="eyebrow">Ближайший матч · {{ heroWhen(nextMatch?.scheduledAt, now) }}</p>
             <div class="vs">
               <div class="side">
@@ -332,6 +331,7 @@ onUnmounted(() => {
               <RouterLink class="hv-btn ghost" to="/calendar">Календарь игр</RouterLink>
             </div>
           </div>
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <div v-if="livePreview.length" class="livebar">
             <span class="st live on-dark">Live сейчас</span>
             <RouterLink v-for="match in livePreview" :key="match.id" class="lv" :class="{ paused: match.status === 'PAUSED' }" :to="`/matches/${match.id}`">
@@ -685,14 +685,14 @@ onUnmounted(() => {
 }
 .container { width: min(1120px, calc(100% - 2rem)); margin: 0 auto; min-width: 0; }
 .band {
-  background: transparent;
+  background-color: var(--navy);
+  background-image: radial-gradient(900px 260px at 92% 0%, rgba(76, 180, 229, 0.22), transparent 70%);
   padding-top: 0.9rem;
   padding-bottom: 1.5rem;
 }
 .band.snow {
   position: relative;
-  overflow: visible;
-  background: transparent;
+  overflow: hidden;
 }
 .snow-dust {
   position: absolute;
@@ -709,17 +709,24 @@ onUnmounted(() => {
 .ny-pill {
   display: inline-flex;
   align-items: center;
-  margin: 0 0 0.7rem;
-  padding: 0.28rem 0.7rem;
-  border-radius: 999px;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  margin: 0.85rem 0 0;
+  padding: 0.42rem 0.9rem;
+  border-radius: 14px;
   background: rgba(255, 209, 102, 0.16);
   border: 1px solid rgba(255, 209, 102, 0.44);
   color: #ffe599;
   text-decoration: none;
   font-weight: 700;
   font-size: 0.82rem;
+  white-space: nowrap;
+  justify-self: start;
 }
 .ny-pill:hover { color: #fff3c4; text-decoration: none; }
+.hero-copy { min-width: 0; }
 .block { padding-top: 1.5rem; }
 .block:last-child { padding-bottom: 0.5rem; }
 .hero-card {
@@ -732,7 +739,34 @@ onUnmounted(() => {
 }
 .hero-state, .hero-match { display: grid; gap: 1.1rem; padding: 2rem 2.2rem; align-items: center; }
 .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1.25fr 1fr; }
+.hero-match.has-live .ny-pill,
+.hero-state:has(.livebar) .ny-pill { grid-column: 1; }
+.hero-match.has-live .livebar,
+.hero-state:has(.livebar) .livebar { grid-column: 2; grid-row: 1 / span 2; }
 .hero-match:not(.has-live) { min-height: 0; align-items: start; gap: 0; }
+@media (min-width: 768px) {
+  .hero-card:has(.hero-copy):not(:has(.livebar)) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+  }
+  .hero-card:has(.hero-copy):not(:has(.livebar)) .ny-pill {
+    margin: 0;
+    flex: 0 0 auto;
+    padding: 12px 22px;
+    font-size: 14px;
+    background: rgba(4, 24, 68, 0.76);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 209, 102, 0.5);
+  }
+}
+@media (max-width: 767px) {
+  .ny-pill {
+    width: 100%;
+    justify-content: center;
+  }
+}
 .wm { position: absolute; right: -30px; top: -40px; width: 340px; opacity: 0.08; pointer-events: none; }
 .eyebrow { margin: 0; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ice); }
 .eyebrow.muted { color: var(--muted); margin-bottom: 0.6rem; }
@@ -1177,7 +1211,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 @media (max-width: 720px) {
   .container { width: min(1120px, calc(100% - 2 * var(--page-gutter))); }
-  .band { background: #001433; padding: 10px 0; }
+  .band { padding: 10px 0; }
   .block { padding-top: 12px; }
   .hero-card {
     background: #0a2149;
