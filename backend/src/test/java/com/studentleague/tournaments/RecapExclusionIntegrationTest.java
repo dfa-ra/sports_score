@@ -17,11 +17,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -156,24 +155,19 @@ class RecapExclusionIntegrationTest extends AbstractIntegrationTest {
         long stamp = System.nanoTime();
         String jokeHome = "JokeHome" + stamp;
         String jokeAway = "JokeAway" + stamp;
-        String leagueHome = "LeagueHome" + stamp;
-        String leagueAway = "LeagueAway" + stamp;
 
-        Tournament joke = tournament("Шуточный " + stamp, TournamentStatus.FINISHED);
-        Tournament league = tournament("Сезон " + stamp, TournamentStatus.FINISHED);
-        Team jokeHomeTeam = team(jokeHome);
-        Team jokeAwayTeam = team(jokeAway);
-        Team leagueHomeTeam = team(leagueHome);
-        Team leagueAwayTeam = team(leagueAway);
-        match(joke.getId(), jokeHomeTeam.getId(), jokeAwayTeam.getId(), 10, 0);
-        match(league.getId(), leagueHomeTeam.getId(), leagueAwayTeam.getId(), 1, 0);
+        Tournament joke = tournament("JokeCup" + stamp, TournamentStatus.FINISHED);
+        Tournament league = tournament("LeagueCup" + stamp, TournamentStatus.FINISHED);
+        match(joke.getId(), team(jokeHome).getId(), team(jokeAway).getId(), 10, 0);
+        match(league.getId(), team("LeagueHome" + stamp).getId(), team("LeagueAway" + stamp).getId(), 1, 0);
         recapCache.clear();
 
-        mockMvc.perform(get("/api/v1/recap/2026"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.year").value(2026))
-                .andExpect(contentContains(jokeHome))
-                .andExpect(contentContains(leagueHome));
+        var before = recapJson();
+        assertThat(before.path("year").asInt()).isEqualTo(2026);
+        assertThat(before.toString()).contains(jokeHome);
+        int tournamentsBefore = before.path("summary").path("tournamentsCount").asInt();
+        int matchesBefore = before.path("summary").path("matchesPlayed").asInt();
+        int goalsBefore = before.path("summary").path("goals").asInt();
 
         mockMvc.perform(patch("/api/v1/tournaments/" + joke.getId() + "/recap-exclusion")
                         .header("Authorization", auth(admin))
@@ -183,20 +177,32 @@ class RecapExclusionIntegrationTest extends AbstractIntegrationTest {
                                 """))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/recap/2026"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.year").value(2026))
-                .andExpect(contentOmits(jokeHome))
-                .andExpect(contentOmits(jokeAway))
-                .andExpect(contentContains(leagueHome));
+        assertThat(tournamentRepository
+                .findByStatusInAndExcludeFromRecapFalseOrderByStartDateDescCreatedAtDesc(List.of(
+                        TournamentStatus.REGISTRATION, TournamentStatus.ACTIVE, TournamentStatus.FINISHED
+                )))
+                .extracting(Tournament::getId)
+                .contains(league.getId())
+                .doesNotContain(joke.getId());
+
+        var after = recapJson();
+        String afterJson = after.toString();
+        assertThat(after.path("year").asInt()).isEqualTo(2026);
+        assertThat(afterJson).doesNotContain(jokeHome);
+        assertThat(afterJson).doesNotContain(jokeAway);
+        assertThat(after.path("summary").path("tournamentsCount").asInt()).isEqualTo(tournamentsBefore - 1);
+        assertThat(after.path("summary").path("matchesPlayed").asInt()).isEqualTo(matchesBefore - 1);
+        assertThat(after.path("summary").path("goals").asInt()).isEqualTo(goalsBefore - 10);
     }
 
-    private static org.springframework.test.web.servlet.ResultMatcher contentContains(String value) {
-        return org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(containsString(value));
-    }
-
-    private static org.springframework.test.web.servlet.ResultMatcher contentOmits(String value) {
-        return org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(not(containsString(value)));
+    private com.fasterxml.jackson.databind.JsonNode recapJson() throws Exception {
+        return objectMapper.readTree(
+                mockMvc.perform(get("/api/v1/recap/2026"))
+                        .andExpect(status().isOk())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsByteArray()
+        );
     }
 
     private String createTournament(String admin, String sportId) throws Exception {
