@@ -13,6 +13,7 @@ test('null blocks are skipped and the final card stays', () => {
     summary: { matchesPlayed: 4, goals: 9, goalsPerMatch: 2.3, teams: 4, players: 12, tournamentsCount: 1 },
     attack: { topScorers: [{ playerName: 'Смирнов Иван', goals: 3 }], topAssister: null, topGoalContributions: null, topDuo: null },
     goalRecords: null,
+    goalsByTime: null,
     teamRecords: { bestAttack: { teamName: 'Физтех', goals: 8 }, bestDefense: null, longestWinStreak: null },
     matchRecords: null,
     goalkeepersAndSaves: null,
@@ -22,6 +23,38 @@ test('null blocks are skipped and the final card stays', () => {
   assert.deepEqual(
     recapSlides(payload).map((slide) => slide.id),
     ['summary', 'attack', 'teams', 'discipline', 'final'],
+  )
+})
+
+test('timing slide appears only when goalsByTime has data', () => {
+  const withTiming: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    goalsByTime: {
+      buckets: [{ label: "5–10'", goals: 3 }],
+      mostProductiveBucket: { label: "5–10'", goals: 3 },
+      firstHalfGoals: 2,
+      secondHalfGoals: 1,
+      firstHalfShare: 66.7,
+      secondHalfShare: 33.3,
+      lastTwoMinutesGoals: 1,
+    },
+    goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Волков Артём', cleanSheets: 2 } },
+  }
+  assert.deepEqual(
+    recapSlides(withTiming).map((slide) => slide.id),
+    ['summary', 'timing', 'keepers', 'final'],
+  )
+
+  const withoutTiming: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    goalsByTime: null,
+    goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Волков Артём', cleanSheets: 2 } },
+  }
+  assert.deepEqual(
+    recapSlides(withoutTiming).map((slide) => slide.id),
+    ['summary', 'keepers', 'final'],
   )
 })
 

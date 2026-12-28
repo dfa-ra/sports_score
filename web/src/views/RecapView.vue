@@ -18,6 +18,21 @@ const slides = computed(() => recapSlides(payload.value))
 const slide = computed<RecapSlide | null>(() => slides.value[index.value] || null)
 const empty = computed(() => !loading.value && !failed.value && recapIsEmpty(payload.value))
 const progress = computed(() => (slides.value.length ? ((index.value + 1) / slides.value.length) * 100 : 0))
+const timingPeak = computed(() => {
+  const goals = (payload.value?.goalsByTime?.buckets || []).map((bucket) => bucket.goals || 0)
+  return Math.max(0, ...goals)
+})
+
+function barHeight(goals?: number | null) {
+  if (!goals || timingPeak.value <= 0) return '0%'
+  return `${Math.max(8, Math.round((goals / timingPeak.value) * 100))}%`
+}
+
+function bucketTick(bucket: { fromMinute?: number | null; toMinute?: number | null; label?: string | null }) {
+  if (bucket.toMinute == null) return "40+"
+  if (bucket.fromMinute == null) return bucket.label || ''
+  return String(bucket.fromMinute)
+}
 
 async function load() {
   loading.value = true
@@ -208,6 +223,40 @@ onUnmounted(() => {
           </p>
         </div>
 
+        <div v-else-if="slide?.id === 'timing'" class="body">
+          <p class="kicker">Время</p>
+          <h1>Когда забивают в Лиге ИТМО</h1>
+          <div v-if="payload?.goalsByTime?.buckets?.length" class="hist" aria-hidden="true">
+            <div v-for="bucket in payload.goalsByTime.buckets" :key="bucket.label || bucket.fromMinute || 'bucket'" class="bar-col">
+              <i :style="{ height: barHeight(bucket.goals) }" />
+              <span>{{ bucketTick(bucket) }}</span>
+            </div>
+          </div>
+          <p v-if="payload?.goalsByTime?.mostProductiveBucket" class="line">
+            Чаще всего: <b>{{ payload.goalsByTime.mostProductiveBucket.label }}</b>
+            · {{ payload.goalsByTime.mostProductiveBucket.goals }}
+          </p>
+          <p v-if="payload?.goalsByTime?.firstHalfShare" class="line">
+            1-й тайм: <b>{{ payload.goalsByTime.firstHalfShare }}%</b>
+            <template v-if="payload.goalsByTime.firstHalfGoals"> · {{ payload.goalsByTime.firstHalfGoals }}</template>
+          </p>
+          <p v-if="payload?.goalsByTime?.secondHalfShare" class="line">
+            2-й тайм: <b>{{ payload.goalsByTime.secondHalfShare }}%</b>
+            <template v-if="payload.goalsByTime.secondHalfGoals"> · {{ payload.goalsByTime.secondHalfGoals }}</template>
+          </p>
+          <p v-if="payload?.goalsByTime?.lastTwoMinutesGoals" class="line">
+            Последние 2 минуты: <b>{{ payload.goalsByTime.lastTwoMinutesGoals }}</b>
+          </p>
+          <p v-if="payload?.goalRecords?.fastestGoal" class="line">
+            Самый быстрый гол: <b>{{ payload.goalRecords.fastestGoal.playerName }}</b>
+            · {{ gameMinute(payload.goalRecords.fastestGoal.gameTimeSeconds) }}
+          </p>
+          <p v-if="payload?.goalRecords?.latestGoal" class="line">
+            Самый поздний гол: <b>{{ payload.goalRecords.latestGoal.playerName }}</b>
+            · {{ gameMinute(payload.goalRecords.latestGoal.gameTimeSeconds) }}
+          </p>
+        </div>
+
         <div v-else-if="slide?.id === 'teams'" class="body">
           <p class="kicker">Клубы</p>
           <h1>Команды года</h1>
@@ -247,18 +296,10 @@ onUnmounted(() => {
 
         <div v-else-if="slide?.id === 'keepers'" class="body">
           <p class="kicker">Ворота</p>
-          <h1>Вратари и сейвы</h1>
+          <h1>Вратари</h1>
           <p v-if="payload?.goalkeepersAndSaves?.mostCleanSheets" class="line">
             Сухие матчи: <b>{{ payload.goalkeepersAndSaves.mostCleanSheets.playerName }}</b>
             · {{ payload.goalkeepersAndSaves.mostCleanSheets.cleanSheets }}
-          </p>
-          <p v-if="payload?.goalkeepersAndSaves?.mostSavesInMatch" class="line">
-            Сейвы за матч: <b>{{ payload.goalkeepersAndSaves.mostSavesInMatch.teamName }}</b>
-            · {{ payload.goalkeepersAndSaves.mostSavesInMatch.value }}
-          </p>
-          <p v-if="payload?.goalkeepersAndSaves?.mostWoodworkInMatch" class="line">
-            Каркас: <b>{{ payload.goalkeepersAndSaves.mostWoodworkInMatch.teamName }}</b>
-            · {{ payload.goalkeepersAndSaves.mostWoodworkInMatch.value }}
           </p>
         </div>
 
@@ -391,6 +432,37 @@ h1 {
 .people span, .line { color: #d5e6f5; }
 .line { margin: 0 0 0.7rem; }
 .duo { color: #aee4ff; }
+.hist {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 92px;
+  margin: 0 0 1rem;
+  overflow: hidden;
+}
+.bar-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.bar-col i {
+  display: block;
+  width: 100%;
+  max-width: 18px;
+  border-radius: 6px 6px 2px 2px;
+  background: #52c4f7;
+}
+.bar-col span {
+  color: #c5ddf3;
+  font-size: 0.62rem;
+  line-height: 1;
+  white-space: nowrap;
+}
 .primary, .secondary {
   display: block;
   width: 100%;

@@ -1,15 +1,14 @@
 package com.studentleague.recap;
 
+import com.studentleague.matches.clock.MatchClock;
 import com.studentleague.matches.domain.ForfeitRules;
 import com.studentleague.matches.domain.MatchEventType;
 import com.studentleague.matches.entity.Match;
-import com.studentleague.matches.entity.MatchAnalystStats;
 import com.studentleague.matches.entity.MatchEvent;
 import com.studentleague.matches.entity.MatchLineupPlayer;
 import com.studentleague.matches.scoring.OwnGoals;
 import com.studentleague.players.entity.PlayerProfile;
 import com.studentleague.recap.dto.RecapResponse;
-import com.studentleague.recap.dto.RecapResponse.RecapAnalystMatch;
 import com.studentleague.recap.dto.RecapResponse.RecapAssister;
 import com.studentleague.recap.dto.RecapResponse.RecapAttack;
 import com.studentleague.recap.dto.RecapResponse.RecapBiggestWin;
@@ -21,6 +20,7 @@ import com.studentleague.recap.dto.RecapResponse.RecapDiscipline;
 import com.studentleague.recap.dto.RecapResponse.RecapDuo;
 import com.studentleague.recap.dto.RecapResponse.RecapGoalRecords;
 import com.studentleague.recap.dto.RecapResponse.RecapGoalkeepers;
+import com.studentleague.recap.dto.RecapResponse.RecapGoalsByTime;
 import com.studentleague.recap.dto.RecapResponse.RecapHottestMatch;
 import com.studentleague.recap.dto.RecapResponse.RecapMatchHaul;
 import com.studentleague.recap.dto.RecapResponse.RecapMatchRecords;
@@ -31,12 +31,14 @@ import com.studentleague.recap.dto.RecapResponse.RecapSummary;
 import com.studentleague.recap.dto.RecapResponse.RecapTeamAttack;
 import com.studentleague.recap.dto.RecapResponse.RecapTeamDefense;
 import com.studentleague.recap.dto.RecapResponse.RecapTeamRecords;
+import com.studentleague.recap.dto.RecapResponse.RecapTimeBucket;
 import com.studentleague.recap.dto.RecapResponse.RecapTimedGoal;
 import com.studentleague.recap.dto.RecapResponse.RecapWinStreak;
 import com.studentleague.teams.entity.Team;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,6 +51,10 @@ final class RecapCalculator {
 
     static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
     static final int YEAR = 2026;
+    private static final int[] BUCKET_FROM = {0, 5, 10, 15, 20, 25, 30, 35, 40};
+    private static final String[] BUCKET_LABEL = {
+            "0–5'", "5–10'", "10–15'", "15–20'", "20–25'", "25–30'", "30–35'", "35–40'", "40'+"
+    };
 
     private RecapCalculator() {
     }
@@ -57,7 +63,6 @@ final class RecapCalculator {
             List<Match> matches,
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, List<MatchLineupPlayer>> lineupsByMatch,
-            Map<UUID, MatchAnalystStats> analystByMatch,
             Map<UUID, PlayerProfile> profiles,
             Map<UUID, Team> teams,
             Map<UUID, String> avatars
@@ -65,7 +70,6 @@ final class RecapCalculator {
         List<Match> played = matches == null ? List.of() : matches;
         Map<UUID, List<MatchEvent>> events = eventsByMatch == null ? Map.of() : eventsByMatch;
         Map<UUID, List<MatchLineupPlayer>> lineups = lineupsByMatch == null ? Map.of() : lineupsByMatch;
-        Map<UUID, MatchAnalystStats> analyst = analystByMatch == null ? Map.of() : analystByMatch;
         Map<UUID, PlayerProfile> people = profiles == null ? Map.of() : profiles;
         Map<UUID, Team> clubs = teams == null ? Map.of() : teams;
         Map<UUID, String> photos = avatars == null ? Map.of() : avatars;
@@ -75,15 +79,17 @@ final class RecapCalculator {
         RecapSummary summary = summary(played, open, book);
         RecapAttack attack = attack(book, people, clubs, photos);
         RecapGoalRecords goalRecords = goalRecords(open, events, people, clubs);
+        RecapGoalsByTime goalsByTime = goalsByTime(open, events);
         RecapTeamRecords teamRecords = teamRecords(open, clubs);
         RecapMatchRecords matchRecords = matchRecords(open, events, clubs);
-        RecapGoalkeepers keepers = goalkeepers(open, events, lineups, analyst, people, clubs);
+        RecapGoalkeepers keepers = goalkeepers(open, events, lineups, people, clubs);
         RecapDiscipline discipline = discipline(played, events, clubs);
         return new RecapResponse(
                 YEAR,
                 emptySummary(summary) ? null : summary,
                 emptyAttack(attack) ? null : attack,
                 emptyGoals(goalRecords) ? null : goalRecords,
+                goalsByTime,
                 emptyTeams(teamRecords) ? null : teamRecords,
                 emptyMatches(matchRecords) ? null : matchRecords,
                 emptyKeepers(keepers) ? null : keepers,
@@ -336,6 +342,85 @@ final class RecapCalculator {
         );
     }
 
+    private static RecapGoalsByTime goalsByTime(List<Match> open, Map<UUID, List<MatchEvent>> eventsByMatch) {
+        int[] counts = new int[BUCKET_FROM.length];
+        int firstHalf = 0;
+        int secondHalf = 0;
+        int lastTwo = 0;
+        int timedGoals = 0;
+        for (Match match : open) {
+            int length = MatchClock.periodLength(match);
+            int periods = match.getPeriodCount() > 0 ? match.getPeriodCount() : MatchClock.DEFAULT_PERIOD_COUNT;
+            int duration = periods * length;
+            for (MatchEvent event : eventsByMatch.getOrDefault(match.getId(), List.of())) {
+                if (event.getEventType() != MatchEventType.GOAL || !timed(event)) {
+                    continue;
+                }
+                int period = event.getPeriod() == null ? 1 : Math.max(1, event.getPeriod());
+                int kickoff = MatchClock.toKickoffSeconds(event.getGameTime(), period, length);
+                int minute = MatchClock.displayMinute(kickoff, length);
+                counts[bucketIndex(minute)]++;
+                timedGoals++;
+                if (firstHalf(event, kickoff, length)) {
+                    firstHalf++;
+                } else {
+                    secondHalf++;
+                }
+                if (kickoff >= duration - 120) {
+                    lastTwo++;
+                }
+            }
+        }
+        if (timedGoals == 0) {
+            return null;
+        }
+        List<RecapTimeBucket> buckets = new ArrayList<>();
+        RecapTimeBucket productive = null;
+        for (int i = 0; i < BUCKET_FROM.length; i++) {
+            RecapTimeBucket bucket = bucket(i, counts[i]);
+            buckets.add(bucket);
+            if (counts[i] > 0 && (productive == null || counts[i] > productive.goals())) {
+                productive = bucket;
+            }
+        }
+        return new RecapGoalsByTime(
+                buckets,
+                productive,
+                positive(firstHalf),
+                positive(secondHalf),
+                share(firstHalf, timedGoals),
+                share(secondHalf, timedGoals),
+                positive(lastTwo)
+        );
+    }
+
+    private static boolean firstHalf(MatchEvent event, int kickoff, int periodLength) {
+        if (event.getPeriod() != null) {
+            return event.getPeriod() <= 1;
+        }
+        return kickoff < periodLength;
+    }
+
+    private static int bucketIndex(int minute) {
+        if (minute >= 40) {
+            return BUCKET_FROM.length - 1;
+        }
+        return Math.max(0, minute) / 5;
+    }
+
+    private static RecapTimeBucket bucket(int index, int goals) {
+        Integer toMinute = index == BUCKET_FROM.length - 1 ? null : BUCKET_FROM[index] + 5;
+        return new RecapTimeBucket(BUCKET_FROM[index], toMinute, BUCKET_LABEL[index], positive(goals));
+    }
+
+    private static Double share(int part, int total) {
+        if (part <= 0 || total <= 0) {
+            return null;
+        }
+        double value = Math.round((part * 1000.0) / total) / 10.0;
+        return value == 0.0 ? null : value;
+    }
+
     private static RecapTeamRecords teamRecords(List<Match> open, Map<UUID, Team> teams) {
         Map<UUID, TeamTally> table = new HashMap<>();
         List<Match> ordered = open.stream()
@@ -517,7 +602,6 @@ final class RecapCalculator {
             List<Match> open,
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, List<MatchLineupPlayer>> lineupsByMatch,
-            Map<UUID, MatchAnalystStats> analystByMatch,
             Map<UUID, PlayerProfile> profiles,
             Map<UUID, Team> teams
     ) {
@@ -539,10 +623,7 @@ final class RecapCalculator {
                 teamName(teams, keeperTeam.get(bestKeeper)),
                 sheets.get(bestKeeper)
         );
-
-        RecapAnalystMatch saves = bestAnalyst(open, analystByMatch, teams, true);
-        RecapAnalystMatch woodwork = bestAnalyst(open, analystByMatch, teams, false);
-        return new RecapGoalkeepers(mostSheets, saves, woodwork);
+        return new RecapGoalkeepers(mostSheets);
     }
 
     private static void countCleanSheet(
@@ -586,45 +667,6 @@ final class RecapCalculator {
             sheets.merge(keeperId, 1, Integer::sum);
             keeperTeam.putIfAbsent(keeperId, teamId);
         }
-    }
-
-    private static RecapAnalystMatch bestAnalyst(
-            List<Match> open,
-            Map<UUID, MatchAnalystStats> analystByMatch,
-            Map<UUID, Team> teams,
-            boolean saves
-    ) {
-        RecapAnalystMatch best = null;
-        int bestValue = 0;
-        for (Match match : open) {
-            MatchAnalystStats stats = analystByMatch.get(match.getId());
-            if (stats == null) {
-                continue;
-            }
-            int home = saves ? stats.getHome().getSaves() : stats.getHome().getWoodwork();
-            int away = saves ? stats.getAway().getSaves() : stats.getAway().getWoodwork();
-            if (home > bestValue) {
-                bestValue = home;
-                best = analystRow(match, teams, match.getHomeTeamId(), home);
-            }
-            if (away > bestValue) {
-                bestValue = away;
-                best = analystRow(match, teams, match.getAwayTeamId(), away);
-            }
-        }
-        return bestValue > 0 ? best : null;
-    }
-
-    private static RecapAnalystMatch analystRow(Match match, Map<UUID, Team> teams, UUID teamId, int value) {
-        return new RecapAnalystMatch(
-                match.getId(),
-                teamName(teams, match.getHomeTeamId()),
-                teamName(teams, match.getAwayTeamId()),
-                match.getHomeScore(),
-                match.getAwayScore(),
-                teamName(teams, teamId),
-                value
-        );
     }
 
     private static RecapDiscipline discipline(
@@ -878,7 +920,7 @@ final class RecapCalculator {
     }
 
     private static boolean emptyKeepers(RecapGoalkeepers records) {
-        return records.mostCleanSheets() == null && records.mostSavesInMatch() == null && records.mostWoodworkInMatch() == null;
+        return records.mostCleanSheets() == null;
     }
 
     private static boolean emptyDiscipline(RecapDiscipline records) {

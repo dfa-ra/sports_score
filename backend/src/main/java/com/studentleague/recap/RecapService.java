@@ -2,10 +2,8 @@ package com.studentleague.recap;
 
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.entity.Match;
-import com.studentleague.matches.entity.MatchAnalystStats;
 import com.studentleague.matches.entity.MatchEvent;
 import com.studentleague.matches.entity.MatchLineupPlayer;
-import com.studentleague.matches.repository.MatchAnalystStatsRepository;
 import com.studentleague.matches.repository.MatchEventRepository;
 import com.studentleague.matches.repository.MatchLineupPlayerRepository;
 import com.studentleague.matches.repository.MatchRepository;
@@ -47,7 +45,6 @@ public class RecapService {
     private final MatchRepository matchRepository;
     private final MatchEventRepository matchEventRepository;
     private final MatchLineupPlayerRepository lineupPlayerRepository;
-    private final MatchAnalystStatsRepository analystStatsRepository;
     private final PlayerProfileRepository playerProfileRepository;
     private final TeamRepository teamRepository;
     private final UserRepository userRepository;
@@ -58,7 +55,6 @@ public class RecapService {
             MatchRepository matchRepository,
             MatchEventRepository matchEventRepository,
             MatchLineupPlayerRepository lineupPlayerRepository,
-            MatchAnalystStatsRepository analystStatsRepository,
             PlayerProfileRepository playerProfileRepository,
             TeamRepository teamRepository,
             UserRepository userRepository,
@@ -68,7 +64,6 @@ public class RecapService {
         this.matchRepository = matchRepository;
         this.matchEventRepository = matchEventRepository;
         this.lineupPlayerRepository = lineupPlayerRepository;
-        this.analystStatsRepository = analystStatsRepository;
         this.playerProfileRepository = playerProfileRepository;
         this.teamRepository = teamRepository;
         this.userRepository = userRepository;
@@ -82,7 +77,6 @@ public class RecapService {
                 corpus.matches,
                 corpus.eventsByMatch,
                 corpus.lineupsByMatch,
-                corpus.analystByMatch,
                 corpus.profiles,
                 corpus.teams,
                 corpus.avatars
@@ -93,6 +87,7 @@ public class RecapService {
                 published.summary(),
                 published.attack(),
                 published.goalRecords(),
+                published.goalsByTime(),
                 published.teamRecords(),
                 published.matchRecords(),
                 published.goalkeepersAndSaves(),
@@ -138,8 +133,6 @@ public class RecapService {
                 .collect(Collectors.groupingBy(MatchEvent::getMatchId));
         Map<UUID, List<MatchLineupPlayer>> lineupsByMatch = lineupPlayerRepository.findByMatchIdIn(matchIds).stream()
                 .collect(Collectors.groupingBy(MatchLineupPlayer::getMatchId));
-        Map<UUID, MatchAnalystStats> analystByMatch = analystStatsRepository.findByMatchIdIn(matchIds).stream()
-                .collect(Collectors.toMap(MatchAnalystStats::getMatchId, row -> row, (a, b) -> a));
 
         Set<UUID> playerIds = new HashSet<>();
         eventsByMatch.values().forEach(events -> {
@@ -174,7 +167,7 @@ public class RecapService {
         Map<UUID, Team> teams = teamRepository.findAllById(teamIds).stream()
                 .collect(Collectors.toMap(Team::getId, team -> team, (a, b) -> a));
 
-        return new Corpus(matches, eventsByMatch, lineupsByMatch, analystByMatch, profiles, teams, avatars(profiles));
+        return new Corpus(matches, eventsByMatch, lineupsByMatch, profiles, teams, avatars(profiles));
     }
 
     private Map<UUID, String> avatars(Map<UUID, PlayerProfile> profiles) {
@@ -219,13 +212,12 @@ public class RecapService {
             List<Match> matches,
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, List<MatchLineupPlayer>> lineupsByMatch,
-            Map<UUID, MatchAnalystStats> analystByMatch,
             Map<UUID, PlayerProfile> profiles,
             Map<UUID, Team> teams,
             Map<UUID, String> avatars
     ) {
         static Corpus empty() {
-            return new Corpus(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
+            return new Corpus(List.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
         }
     }
 }

@@ -102,9 +102,21 @@ export type RecapCleanSheets = {
   cleanSheets?: number | null
 }
 
-export type RecapAnalystMatch = RecapMatchScore & {
-  teamName?: string | null
-  value?: number | null
+export type RecapTimeBucket = {
+  fromMinute?: number | null
+  toMinute?: number | null
+  label?: string | null
+  goals?: number | null
+}
+
+export type RecapGoalsByTime = {
+  buckets?: RecapTimeBucket[] | null
+  mostProductiveBucket?: RecapTimeBucket | null
+  firstHalfGoals?: number | null
+  secondHalfGoals?: number | null
+  firstHalfShare?: number | null
+  secondHalfShare?: number | null
+  lastTwoMinutesGoals?: number | null
 }
 
 export type RecapHottestMatch = RecapMatchScore & {
@@ -150,6 +162,7 @@ export type RecapPayload = {
     latestGoal?: RecapTimedGoal | null
     bestSingleMatchPerformance?: RecapMatchHaul | null
   } | null
+  goalsByTime?: RecapGoalsByTime | null
   teamRecords?: {
     bestAttack?: RecapTeamAttack | null
     bestDefense?: RecapTeamDefense | null
@@ -162,8 +175,6 @@ export type RecapPayload = {
   } | null
   goalkeepersAndSaves?: {
     mostCleanSheets?: RecapCleanSheets | null
-    mostSavesInMatch?: RecapAnalystMatch | null
-    mostWoodworkInMatch?: RecapAnalystMatch | null
   } | null
   discipline?: {
     totalYellowCards?: number | null
@@ -178,6 +189,7 @@ export type RecapSlideId =
   | 'summary'
   | 'attack'
   | 'records'
+  | 'timing'
   | 'teams'
   | 'matches'
   | 'keepers'
@@ -204,6 +216,7 @@ export function recapIsEmpty(payload: RecapPayload | null | undefined): boolean 
   return !present(payload.summary)
     && !present(payload.attack)
     && !present(payload.goalRecords)
+    && !present(payload.goalsByTime)
     && !present(payload.teamRecords)
     && !present(payload.matchRecords)
     && !present(payload.goalkeepersAndSaves)
@@ -218,9 +231,10 @@ export function recapSlides(payload: RecapPayload | null | undefined): RecapSlid
   if (present(payload.summary)) slides.push({ id: 'summary', title: 'Цифры года' })
   if (present(payload.attack)) slides.push({ id: 'attack', title: 'Герои атаки' })
   if (present(payload.goalRecords)) slides.push({ id: 'records', title: 'Рекорды' })
+  if (present(payload.goalsByTime)) slides.push({ id: 'timing', title: 'Когда забивают в Лиге ИТМО' })
   if (present(payload.teamRecords)) slides.push({ id: 'teams', title: 'Команды года' })
   if (present(payload.matchRecords)) slides.push({ id: 'matches', title: 'Матчи года' })
-  if (present(payload.goalkeepersAndSaves)) slides.push({ id: 'keepers', title: 'Вратари и сейвы' })
+  if (present(payload.goalkeepersAndSaves)) slides.push({ id: 'keepers', title: 'Вратари' })
   if (present(payload.discipline)) slides.push({ id: 'discipline', title: 'Дисциплина' })
   if (present(payload.personal)) slides.push({ id: 'personal', title: 'Твой 2026' })
   slides.push({ id: 'final', title: 'Итоги 2026' })

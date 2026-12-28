@@ -35,7 +35,6 @@ class RecapCalculatorTest {
                 List.of(open, forfeit),
                 Map.of(open.getId(), List.of(openGoal), forfeit.getId(), List.of(forfeitGoal)),
                 Map.of(),
-                Map.of(),
                 Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
                 Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
                 Map.of()
@@ -47,6 +46,8 @@ class RecapCalculatorTest {
         assertThat(recap.matchRecords().highestScoringMatch().goals()).isEqualTo(3);
         assertThat(recap.goalRecords().fastestGoal().gameTimeSeconds()).isEqualTo(120);
         assertThat(recap.attack().topScorers().getFirst().goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().firstHalfGoals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().buckets().get(0).goals()).isEqualTo(1);
     }
 
     @Test
@@ -62,7 +63,6 @@ class RecapCalculatorTest {
         RecapResponse recap = RecapCalculator.build(
                 List.of(match),
                 Map.of(match.getId(), List.of(missing, zero, timed)),
-                Map.of(),
                 Map.of(),
                 Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
                 Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
@@ -91,7 +91,6 @@ class RecapCalculatorTest {
         RecapResponse recap = RecapCalculator.build(
                 List.of(match),
                 Map.of(match.getId(), events),
-                Map.of(),
                 Map.of(),
                 Map.of(
                         homeScorer, profile(homeScorer, "Иван", "Смирнов"),
@@ -122,7 +121,6 @@ class RecapCalculatorTest {
                 List.of(match),
                 Map.of(match.getId(), List.of(first, second)),
                 Map.of(),
-                Map.of(),
                 Map.of(
                         scorer, profile(scorer, "Иван", "Смирнов"),
                         assister, profile(assister, "Пётр", "Орлов")
@@ -145,7 +143,6 @@ class RecapCalculatorTest {
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                Map.of(),
                 Map.of()
         );
 
@@ -153,6 +150,7 @@ class RecapCalculatorTest {
         assertThat(recap.summary()).isNull();
         assertThat(recap.attack()).isNull();
         assertThat(recap.goalRecords()).isNull();
+        assertThat(recap.goalsByTime()).isNull();
         assertThat(recap.teamRecords()).isNull();
         assertThat(recap.matchRecords()).isNull();
         assertThat(recap.goalkeepersAndSaves()).isNull();
@@ -170,7 +168,6 @@ class RecapCalculatorTest {
                 Map.of(),
                 Map.of(),
                 Map.of(),
-                Map.of(),
                 Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
                 Map.of()
         );
@@ -179,6 +176,140 @@ class RecapCalculatorTest {
         assertThat(recap.goalkeepersAndSaves()).isNull();
         assertThat(recap.discipline()).isNull();
         assertThat(recap.goalRecords()).isNull();
+        assertThat(recap.goalsByTime()).isNull();
+    }
+
+    @Test
+    void recapKeepsCleanSheetsAndDropsAnalystSaves() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID keeper = UUID.randomUUID();
+        Match match = finished(home, away, 1, 0);
+        match.setHomeGoalkeeperId(keeper);
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(),
+                Map.of(),
+                Map.of(keeper, profile(keeper, "Артём", "Волков")),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.goalkeepersAndSaves().mostCleanSheets().cleanSheets()).isEqualTo(1);
+        assertThat(recap.goalkeepersAndSaves().mostCleanSheets().playerName()).isEqualTo("Волков Артём");
+    }
+
+    @Test
+    void timedGoalsFillBucketsHalvesAndLastTwoMinutes() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID scorer = UUID.randomUUID();
+        Match match = finished(home, away, 4, 0);
+        match.setPeriodCount(2);
+        match.setPeriodLengthSeconds(15 * 60);
+        List<MatchEvent> events = List.of(
+                goal(match.getId(), scorer, home, 4 * 60, 1),
+                goal(match.getId(), scorer, home, 12 * 60, 1),
+                goal(match.getId(), scorer, home, 18 * 60, 2),
+                goal(match.getId(), scorer, home, 29 * 60, 2)
+        );
+
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(match.getId(), events),
+                Map.of(),
+                Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.goalsByTime().buckets()).hasSize(9);
+        assertThat(recap.goalsByTime().buckets().get(0).label()).isEqualTo("0–5'");
+        assertThat(recap.goalsByTime().buckets().get(0).goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().buckets().get(2).goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().buckets().get(3).label()).isEqualTo("15–20'");
+        assertThat(recap.goalsByTime().buckets().get(3).goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().buckets().get(5).label()).isEqualTo("25–30'");
+        assertThat(recap.goalsByTime().buckets().get(5).goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().mostProductiveBucket().goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().firstHalfGoals()).isEqualTo(2);
+        assertThat(recap.goalsByTime().secondHalfGoals()).isEqualTo(2);
+        assertThat(recap.goalsByTime().firstHalfShare()).isEqualTo(50.0);
+        assertThat(recap.goalsByTime().secondHalfShare()).isEqualTo(50.0);
+        assertThat(recap.goalsByTime().lastTwoMinutesGoals()).isEqualTo(1);
+    }
+
+    @Test
+    void secondHalfLegacyClockGoesToMatchMinuteBucket() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID scorer = UUID.randomUUID();
+        Match match = finished(home, away, 1, 0);
+        match.setPeriodLengthSeconds(15 * 60);
+        MatchEvent legacy = goal(match.getId(), scorer, home, 3 * 60, 2);
+
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(match.getId(), List.of(legacy)),
+                Map.of(),
+                Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.goalsByTime().buckets().get(0).goals()).isNull();
+        assertThat(recap.goalsByTime().buckets().get(3).label()).isEqualTo("15–20'");
+        assertThat(recap.goalsByTime().buckets().get(3).goals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().secondHalfGoals()).isEqualTo(1);
+        assertThat(recap.goalsByTime().firstHalfGoals()).isNull();
+        assertThat(recap.goalsByTime().firstHalfShare()).isNull();
+    }
+
+    @Test
+    void mostProductiveBucketPicksTheHighestCount() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID scorer = UUID.randomUUID();
+        Match match = finished(home, away, 3, 0);
+        List<MatchEvent> events = List.of(
+                goal(match.getId(), scorer, home, 6 * 60, 1),
+                goal(match.getId(), scorer, home, 7 * 60, 1),
+                goal(match.getId(), scorer, home, 8 * 60, 1)
+        );
+
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(match.getId(), events),
+                Map.of(),
+                Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.goalsByTime().mostProductiveBucket().label()).isEqualTo("5–10'");
+        assertThat(recap.goalsByTime().mostProductiveBucket().goals()).isEqualTo(3);
+    }
+
+    @Test
+    void untimedGoalsLeaveTimingNull() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID scorer = UUID.randomUUID();
+        Match match = finished(home, away, 2, 0);
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(match.getId(), List.of(
+                        goal(match.getId(), scorer, home, null, 1),
+                        goal(match.getId(), scorer, home, 0, 1)
+                )),
+                Map.of(),
+                Map.of(scorer, profile(scorer, "Иван", "Смирнов")),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.goalsByTime()).isNull();
+        assertThat(recap.goalRecords().bestSingleMatchPerformance().goals()).isEqualTo(2);
     }
 
     private static Match finished(UUID home, UUID away, int homeScore, int awayScore) {

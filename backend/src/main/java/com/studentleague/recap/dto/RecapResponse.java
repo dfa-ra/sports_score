@@ -8,6 +8,7 @@ public record RecapResponse(
         RecapSummary summary,
         RecapAttack attack,
         RecapGoalRecords goalRecords,
+        RecapGoalsByTime goalsByTime,
         RecapTeamRecords teamRecords,
         RecapMatchRecords matchRecords,
         RecapGoalkeepers goalkeepersAndSaves,
@@ -102,6 +103,25 @@ public record RecapResponse(
     ) {
     }
 
+    public record RecapGoalsByTime(
+            List<RecapTimeBucket> buckets,
+            RecapTimeBucket mostProductiveBucket,
+            Integer firstHalfGoals,
+            Integer secondHalfGoals,
+            Double firstHalfShare,
+            Double secondHalfShare,
+            Integer lastTwoMinutesGoals
+    ) {
+    }
+
+    public record RecapTimeBucket(
+            Integer fromMinute,
+            Integer toMinute,
+            String label,
+            Integer goals
+    ) {
+    }
+
     public record RecapTeamRecords(
             RecapTeamAttack bestAttack,
             RecapTeamDefense bestDefense,
@@ -173,9 +193,7 @@ public record RecapResponse(
     }
 
     public record RecapGoalkeepers(
-            RecapCleanSheets mostCleanSheets,
-            RecapAnalystMatch mostSavesInMatch,
-            RecapAnalystMatch mostWoodworkInMatch
+            RecapCleanSheets mostCleanSheets
     ) {
     }
 
@@ -184,17 +202,6 @@ public record RecapResponse(
             String playerName,
             String teamName,
             Integer cleanSheets
-    ) {
-    }
-
-    public record RecapAnalystMatch(
-            UUID matchId,
-            String homeTeamName,
-            String awayTeamName,
-            Integer homeScore,
-            Integer awayScore,
-            String teamName,
-            Integer value
     ) {
     }
 
