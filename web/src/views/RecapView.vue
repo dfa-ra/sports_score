@@ -658,76 +658,82 @@ onUnmounted(() => {
                   <template v-if="tile.id === 'sniper' && sniper">
                     <span class="bento-tag">⚡ Снайпер (г/матч)</span>
                     <div class="bento-row">
-                      <PlayerAvatar
-                        :src="sniper.avatarUrl"
-                        :name="sniper.playerName"
-                        :first-name="person(sniper.playerName).firstName"
-                        :last-name="person(sniper.playerName).lastName"
-                        :size="bentoFace"
-                      />
-                      <div class="bento-who">
-                        <b>{{ sniper.playerName }}</b>
-                        <span v-if="recapSniperMeta(sniper)">{{ recapSniperMeta(sniper) }}</span>
-                      </div>
                       <em v-if="recapSniperValue(sniper)" class="bento-num">{{ recapSniperValue(sniper) }}</em>
+                      <div class="bento-face">
+                        <PlayerAvatar
+                          :src="sniper.avatarUrl"
+                          :name="sniper.playerName"
+                          :first-name="person(sniper.playerName).firstName"
+                          :last-name="person(sniper.playerName).lastName"
+                          :size="bentoFace"
+                        />
+                        <div class="bento-who">
+                          <b>{{ sniper.playerName }}</b>
+                          <span v-if="recapSniperMeta(sniper)">{{ recapSniperMeta(sniper) }}</span>
+                        </div>
+                      </div>
                     </div>
                   </template>
                   <template v-else-if="tile.id === 'hatTricks' && hatTricks">
                     <span class="bento-tag">🎯 Хет-трики года</span>
                     <div class="bento-row">
-                      <PlayerAvatar
-                        v-if="hatTricks.leader"
-                        :src="hatTricks.leader.avatarUrl"
-                        :name="hatTricks.leader.playerName"
-                        :first-name="person(hatTricks.leader.playerName).firstName"
-                        :last-name="person(hatTricks.leader.playerName).lastName"
-                        :size="bentoFace"
-                      />
-                      <div class="bento-who">
-                        <b v-if="hatTricks.leader">{{ hatTricks.leader.playerName }}</b>
-                        <span v-if="hatTricks.leader?.teamName">{{ hatTricks.leader.teamName }}</span>
-                      </div>
                       <em v-if="recapFinite(hatTricks.total) != null" class="bento-num">{{ recapFinite(hatTricks.total) }}</em>
+                      <div class="bento-face">
+                        <PlayerAvatar
+                          v-if="hatTricks.leader"
+                          :src="hatTricks.leader.avatarUrl"
+                          :name="hatTricks.leader.playerName"
+                          :first-name="person(hatTricks.leader.playerName).firstName"
+                          :last-name="person(hatTricks.leader.playerName).lastName"
+                          :size="bentoFace"
+                        />
+                        <div class="bento-who">
+                          <b v-if="hatTricks.leader">{{ hatTricks.leader.playerName }}</b>
+                          <span v-if="hatTricks.leader?.teamName">{{ hatTricks.leader.teamName }}</span>
+                        </div>
+                      </div>
                     </div>
                   </template>
                   <template v-else-if="tile.id === 'ironMan' && ironMan">
                     <span class="bento-tag">🦾 Железный человек</span>
                     <div class="bento-row">
-                      <PlayerAvatar
-                        :src="ironMan.avatarUrl"
-                        :name="ironMan.playerName"
-                        :first-name="person(ironMan.playerName).firstName"
-                        :last-name="person(ironMan.playerName).lastName"
-                        :size="bentoFace"
-                      />
-                      <div class="bento-who">
-                        <b>{{ ironMan.playerName }}</b>
-                        <span v-if="ironMan.teamName">{{ ironMan.teamName }}</span>
-                      </div>
                       <em v-if="recapFinite(ironMan.matches) != null" class="bento-num">{{ recapFinite(ironMan.matches) }}</em>
+                      <div class="bento-face">
+                        <PlayerAvatar
+                          :src="ironMan.avatarUrl"
+                          :name="ironMan.playerName"
+                          :first-name="person(ironMan.playerName).firstName"
+                          :last-name="person(ironMan.playerName).lastName"
+                          :size="bentoFace"
+                        />
+                        <div class="bento-who">
+                          <b>{{ ironMan.playerName }}</b>
+                          <span v-if="ironMan.teamName">{{ ironMan.teamName }}</span>
+                        </div>
+                      </div>
                     </div>
                   </template>
                   <template v-else-if="tile.id === 'fairPlay' && fairPlay">
                     <span class="bento-tag">😇 Fair Play года</span>
                     <div class="bento-row">
-                      <TeamCrest :src="fairPlay.logoUrl" :name="fairPlay.teamName" :size="bentoFace" />
-                      <div class="bento-who">
-                        <b>{{ fairPlay.teamName }}</b>
-                        <span v-if="recapFairPlaySub(fairPlay)">{{ recapFairPlaySub(fairPlay) }}</span>
-                      </div>
                       <em v-if="recapFairPlayValue(fairPlay)" class="bento-num mint">{{ recapFairPlayValue(fairPlay) }}</em>
+                      <div class="bento-face">
+                        <TeamCrest :src="fairPlay.logoUrl" :name="fairPlay.teamName" :size="bentoFace" />
+                        <div class="bento-who">
+                          <b>{{ fairPlay.teamName }}</b>
+                          <span v-if="recapFairPlaySub(fairPlay)">{{ recapFairPlaySub(fairPlay) }}</span>
+                        </div>
+                      </div>
                     </div>
                   </template>
                 </div>
               </div>
-              <div v-if="characterLayout.hotBar && hotDay" class="glass bento-tile bar">
-                <span class="bento-tag">📅 Самый горячий игровой день</span>
-                <div class="bento-row">
-                  <div class="bento-who">
-                    <b v-if="recapHotDayLine(hotDay)">{{ recapHotDayLine(hotDay) }}</b>
-                  </div>
-                  <em v-if="hotDayGoals != null" class="bento-num ice">{{ hotDayGoals }}</em>
+              <div v-if="characterLayout.hotBar && hotDay" class="glass bento-tile hot-bar">
+                <div class="bento-who">
+                  <span class="bento-tag">📅 Самый горячий игровой день</span>
+                  <b v-if="recapHotDayLine(hotDay)">{{ recapHotDayLine(hotDay) }}</b>
                 </div>
+                <em v-if="hotDayGoals != null" class="bento-num ice">{{ hotDayGoals }}</em>
               </div>
             </div>
           </div>
@@ -1239,11 +1245,11 @@ h1 {
 .bento-hero {
   position: relative;
   overflow: hidden;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   min-width: 0;
   min-height: 0;
-  padding: 16px 16px 14px;
+  padding: 16px;
 }
 .hero-main {
   position: relative;
@@ -1301,20 +1307,15 @@ h1 {
   font-size: 0.68rem;
 }
 .bento-right {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr auto;
+  gap: 10px;
   min-width: 0;
   min-height: 0;
 }
 .bento-cards {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
+  display: contents;
 }
 .bento-tile {
   gap: 6px;
@@ -1322,21 +1323,36 @@ h1 {
   min-height: 0;
   overflow: hidden;
   justify-content: space-between;
+  padding: 11px 14px;
 }
 .bento-tile.wide,
-.bento-tile.bar { grid-column: 1 / -1; }
-.bento-tile.bar {
-  flex: 0 0 auto;
-  min-height: 64px;
+.bento-tile.hot-bar { grid-column: 1 / -1; }
+.glass.bento-tile.hot-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: auto;
+  margin: 0;
+  padding: 12px 16px;
+  min-height: 0;
+  overflow: hidden;
 }
 .bento-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.bento-face {
+  display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  width: 100%;
 }
-.bento-tile.bar .bento-row { grid-template-columns: minmax(0, 1fr) auto; }
 .bento-who {
   display: flex;
   flex-direction: column;
@@ -1361,7 +1377,11 @@ h1 {
 .glass .bento-num.mint,
 .bento-num.mint { color: #6ee7b7; }
 .glass .bento-num.ice,
-.bento-num.ice { color: #67d5ff; }
+.bento-num.ice {
+  color: #67d5ff;
+  line-height: 1;
+  font-size: 30px;
+}
 .body.character {
   gap: 10px;
   overflow-x: hidden;
@@ -1482,6 +1502,16 @@ h1 {
   .step.silver .riser { height: 28px; }
   .step.bronze .riser { height: 20px; }
   .step .haul { font-size: 1.25rem; }
+  .bento {
+    flex: 0 1 auto;
+    align-content: start;
+  }
+  .bento-hero {
+    justify-content: flex-start;
+    padding: 16px;
+    gap: 8px;
+    min-height: 0;
+  }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }
@@ -1536,16 +1566,28 @@ h1 {
     gap: 16px;
   }
   .bento.no-hero { grid-template-columns: 1fr; }
-  .bento-right { gap: 12px; }
-  .bento-cards { gap: 12px; }
+  .bento-hero { justify-content: space-between; }
+  .bento-right { gap: 10px; }
   .glass .hero-num,
   .hero-num { font-size: 76px; }
+  .glass.bento-tile:not(.hot-bar) { padding: 11px 14px; }
+  .bento-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .bento-num { order: 1; margin-left: auto; }
+  .bento-face { flex: 1; width: auto; }
   .glass .bento-num,
   .bento-num { font-size: 32px; }
   .glass .bento-num.ice,
-  .bento-num.ice { font-size: 34px; }
+  .bento-num.ice {
+    font-size: 30px;
+    line-height: 1;
+    margin-left: 0;
+    order: 0;
+  }
   .hero-wm { font-size: 168px; }
-  .bento-who span { white-space: normal; }
   .side-cards {
     grid-template-columns: 1fr;
   }

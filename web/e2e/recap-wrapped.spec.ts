@@ -45,7 +45,7 @@ const recap = {
     secondHalfGoals: 116,
     firstHalfShare: 37.6,
     secondHalfShare: 62.4,
-    lastTwoMinutesGoals: 9,
+    lastTwoMinutesGoals: 68,
   },
   teamRecords: {
     bestAttack: { teamName: 'Физтех', goals: 54 },
@@ -82,11 +82,11 @@ const recap = {
   goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Соколов Павел', cleanSheets: 7 } },
   discipline: { totalYellowCards: 41, totalRedCards: 4 },
   funStats: {
-    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 12, goalsPerMatch: 1.5 },
+    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 14, goalsPerMatch: 1.5 },
     hatTricks: { total: 6, leader: { playerName: 'Смирнов Иван', teamName: 'Физтех', count: 3 } },
     ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 18 },
     fairPlayTeam: { teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 },
-    hottestDay: { date: '2026-11-15', goals: 22, matches: 4 },
+    hottestDay: { date: '2026-11-15', goals: 56, matches: 4 },
   },
   personal: null,
 }
@@ -123,6 +123,32 @@ async function mockApi(page: Page) {
     }
     return json(route, {})
   })
+}
+
+async function boxesFit(page: Page, selector: string) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => ({
+    name: el.className,
+    y: el.scrollHeight - el.clientHeight,
+    x: el.scrollWidth - el.clientWidth,
+  })))
+  for (const row of rows) {
+    expect(row.y, row.name).toBeLessThanOrEqual(1)
+    expect(row.x, row.name).toBeLessThanOrEqual(1)
+  }
+}
+
+async function childFits(page: Page, parent: string, child: string) {
+  const ok = await page.locator(parent).evaluate((el, sel) => {
+    const node = el.querySelector(sel)
+    if (!node) return false
+    const outer = el.getBoundingClientRect()
+    const inner = node.getBoundingClientRect()
+    return inner.top >= outer.top - 0.5
+      && inner.bottom <= outer.bottom + 0.5
+      && inner.left >= outer.left - 0.5
+      && inner.right <= outer.right + 0.5
+  }, child)
+  expect(ok).toBeTruthy()
 }
 
 async function noPageScroll(page: Page) {
@@ -208,23 +234,23 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       const columns = await bento.evaluate((el) => getComputedStyle(el).gridTemplateColumns)
       expect(columns.split(' ').length).toBe(2)
       await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
-      await expect(page.locator('.hero-num')).toHaveText('9')
+      await expect(page.locator('.hero-num')).toHaveText('68')
       await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
       await expect(page.getByText('🎯 Хет-трики года')).toBeVisible()
       await expect(page.getByText('🦾 Железный человек')).toBeVisible()
       await expect(page.getByText('😇 Fair Play года')).toBeVisible()
       await expect(page.getByText('📅 Самый горячий игровой день')).toBeVisible()
-      await expect(page.locator('.bento-tile.bar .bento-num')).toHaveText('22')
-      await expect(page.locator('.bento-tile.bar')).toContainText('15 ноя')
+      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('56')
+      await expect(page.locator('.bento-tile.hot-bar')).toContainText('15 ноя')
+      await expect(page.locator('.bento-tile.sniper')).toContainText('14 игр')
       await expect(page.getByText('📅 Самый горячий день')).toHaveCount(0)
       await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
       await expect(page.locator('.bento-tile.fairPlay .player-avatar')).toHaveCount(0)
-      const overflow = await page.locator('.body.character').evaluate((el) => ({
-        y: el.scrollHeight - el.clientHeight,
-        x: el.scrollWidth - el.clientWidth,
-      }))
-      expect(overflow.y).toBeLessThanOrEqual(1)
-      expect(overflow.x).toBeLessThanOrEqual(1)
+      await boxesFit(page, '.body.character, .bento-tile')
+      await childFits(page, '.bento-tile.hot-bar', '.bento-num')
+      await childFits(page, '.bento-tile.sniper', '.bento-who span')
+      const rows = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateRows)
+      expect(rows.split(' ').length).toBe(3)
     }
     if (title === 'УДАЧИ В 2027 ГОДУ!') {
       await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
@@ -381,10 +407,13 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await noPageScroll(page)
       if (title === 'Валидол и характер 2026') {
         await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
-        await expect(page.locator('.bento-cards')).toHaveCSS('grid-template-columns', /.+ .+/)
+        await expect(page.locator('.bento-right')).toHaveCSS('grid-template-columns', /.+ .+/)
         await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+        const stack = await page.locator('.bento-tile.sniper .bento-row').evaluate((el) => getComputedStyle(el).flexDirection)
+        expect(stack).toBe('column')
         const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
         expect(size).toBe('52px')
+        await noPageScroll(page)
         await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_s6_${width}.png`, fullPage: true })
       }
     }
@@ -413,12 +442,13 @@ test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 ri
   for (let i = 0; i < 5; i += 1) await page.locator('.side.next').click()
   await expect(page.getByRole('heading', { name: 'Валидол и характер 2026' })).toBeVisible()
   await expect(page.getByText('📅 Самый горячий день')).toBeVisible()
-  await expect(page.locator('.hero-num')).toHaveText('22')
+  await expect(page.locator('.hero-num')).toHaveText('56')
   await expect(page.getByText('🔥 Концовка · последние 2 мин')).toHaveCount(0)
   await expect(page.getByText('📅 Самый горячий игровой день')).toHaveCount(0)
   await expect(page.locator('.bento-cards .bento-tile')).toHaveCount(4)
   await expect(page.locator('.bento-tile.wide')).toHaveCount(0)
   await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+  await boxesFit(page, '.body.character, .bento-tile')
   await noPageScroll(page)
 })
 
