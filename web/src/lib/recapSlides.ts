@@ -230,7 +230,7 @@ export function recapSlides(payload: RecapPayload | null | undefined): RecapSlid
   const slides: RecapSlide[] = []
   if (present(payload.summary)) slides.push({ id: 'summary', title: 'Цифры года' })
   if (present(payload.attack)) slides.push({ id: 'attack', title: 'Герои атаки' })
-  if (present(payload.goalRecords)) slides.push({ id: 'records', title: 'Рекорды' })
+  if (present(payload.goalRecords?.bestSingleMatchPerformance)) slides.push({ id: 'records', title: 'Рекорды' })
   if (present(payload.goalsByTime)) slides.push({ id: 'timing', title: 'Когда забивают в Лиге ИТМО' })
   if (present(payload.teamRecords)) slides.push({ id: 'teams', title: 'Команды года' })
   if (present(payload.matchRecords)) slides.push({ id: 'matches', title: 'Матчи года' })

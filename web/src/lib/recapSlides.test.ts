@@ -58,6 +58,44 @@ test('timing slide appears only when goalsByTime has data', () => {
   )
 })
 
+test('records slide keeps the match haul and leaves timed goals to the histogram', () => {
+  const timedOnly: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    goalRecords: {
+      fastestGoal: { playerName: 'Волков Максим', gameTimeSeconds: 540 },
+      latestGoal: { playerName: 'Орлов Илья', gameTimeSeconds: 1980 },
+      bestSingleMatchPerformance: null,
+    },
+    goalsByTime: {
+      buckets: [{ label: "5–10'", goals: 3 }],
+      mostProductiveBucket: { label: "5–10'", goals: 3 },
+    },
+  }
+  assert.deepEqual(
+    recapSlides(timedOnly).map((slide) => slide.id),
+    ['summary', 'timing', 'final'],
+  )
+
+  const withHaul: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    goalRecords: {
+      fastestGoal: { playerName: 'Волков Максим', gameTimeSeconds: 540 },
+      latestGoal: { playerName: 'Орлов Илья', gameTimeSeconds: 1980 },
+      bestSingleMatchPerformance: { playerName: 'Смирнов Иван', goals: 3 },
+    },
+    goalsByTime: {
+      buckets: [{ label: "5–10'", goals: 3 }],
+      mostProductiveBucket: { label: "5–10'", goals: 3 },
+    },
+  }
+  assert.deepEqual(
+    recapSlides(withHaul).map((slide) => slide.id),
+    ['summary', 'records', 'timing', 'final'],
+  )
+})
+
 test('personal slide appears only when the API sent a player block', () => {
   const payload: RecapPayload = {
     year: 2026,

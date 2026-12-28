@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/client'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
+import { newYearCopy } from '../lib/newYear'
 import { gameMinute, recapIsEmpty, recapSlides, type RecapPayload, type RecapSlide } from '../lib/recapSlides'
 
 const router = useRouter()
@@ -17,15 +18,19 @@ let toastTimer = 0
 const slides = computed(() => recapSlides(payload.value))
 const slide = computed<RecapSlide | null>(() => slides.value[index.value] || null)
 const empty = computed(() => !loading.value && !failed.value && recapIsEmpty(payload.value))
-const progress = computed(() => (slides.value.length ? ((index.value + 1) / slides.value.length) * 100 : 0))
 const timingPeak = computed(() => {
   const goals = (payload.value?.goalsByTime?.buckets || []).map((bucket) => bucket.goals || 0)
   return Math.max(0, ...goals)
 })
+const yearTitle = computed(() => newYearCopy().greetingYear)
 
 function barHeight(goals?: number | null) {
   if (!goals || timingPeak.value <= 0) return '0%'
   return `${Math.max(8, Math.round((goals / timingPeak.value) * 100))}%`
+}
+
+function peakBar(goals?: number | null) {
+  return timingPeak.value > 0 && (goals || 0) === timingPeak.value
 }
 
 function bucketTick(bucket: { fromMinute?: number | null; toMinute?: number | null; label?: string | null }) {
@@ -159,7 +164,9 @@ onUnmounted(() => {
       <button class="side prev" type="button" aria-label="Назад" @click.stop="prev">‹</button>
       <article class="card">
         <div class="top">
-          <div class="progress" aria-hidden="true"><i :style="{ width: `${progress}%` }" /></div>
+          <div class="progress" aria-hidden="true">
+            <i v-for="(item, slideIndex) in slides" :key="item.id" :class="{ on: slideIndex <= index }" />
+          </div>
           <div class="chrome">
             <img src="/brand/logo-mark.png" alt="" />
             <button class="x" type="button" aria-label="Закрыть" @click.stop="close">✕</button>
@@ -185,38 +192,32 @@ onUnmounted(() => {
           <ol v-if="payload?.attack?.topScorers?.length" class="people">
             <li v-for="row in payload.attack.topScorers" :key="row.playerId || row.playerName || 'scorer'">
               <PlayerAvatar :src="row.avatarUrl" :name="row.playerName" :size="36" />
-              <div>
+              <div class="who">
                 <b>{{ row.playerName }}</b>
                 <span>{{ row.teamName }} · {{ row.goals }} голов</span>
               </div>
             </li>
           </ol>
-          <p v-if="payload?.attack?.topAssister" class="line">
-            Ассистент года: <b>{{ payload.attack.topAssister.playerName }}</b>
-            · {{ payload.attack.topAssister.assists }}
-          </p>
-          <p v-if="payload?.attack?.topGoalContributions" class="line">
-            Гол+пас: <b>{{ payload.attack.topGoalContributions.playerName }}</b>
-            · {{ payload.attack.topGoalContributions.total }}
-          </p>
-          <p v-if="payload?.attack?.topDuo" class="line duo">
-            Связка года: <b>{{ payload.attack.topDuo.scorerName }}</b>
-            и {{ payload.attack.topDuo.assisterName }}
-            · {{ payload.attack.topDuo.goalsTogether }}
-          </p>
+          <div v-if="payload?.attack?.topAssister" class="fact">
+            <span>Ассистент года</span>
+            <b>{{ payload.attack.topAssister.playerName }}</b>
+            <span>{{ payload.attack.topAssister.teamName }} · {{ payload.attack.topAssister.assists }}</span>
+          </div>
+          <div v-if="payload?.attack?.topGoalContributions" class="fact">
+            <span>Гол+пас</span>
+            <b>{{ payload.attack.topGoalContributions.playerName }}</b>
+            <span>{{ payload.attack.topGoalContributions.teamName }} · {{ payload.attack.topGoalContributions.total }}</span>
+          </div>
+          <div v-if="payload?.attack?.topDuo" class="fact">
+            <span>Связка года</span>
+            <b>{{ payload.attack.topDuo.scorerName }} и {{ payload.attack.topDuo.assisterName }}</b>
+            <span>{{ payload.attack.topDuo.teamName }} · {{ payload.attack.topDuo.goalsTogether }}</span>
+          </div>
         </div>
 
         <div v-else-if="slide?.id === 'records'" class="body">
           <p class="kicker">Скорость</p>
           <h1>Рекорды</h1>
-          <p v-if="payload?.goalRecords?.fastestGoal" class="line">
-            Самый быстрый гол: <b>{{ payload.goalRecords.fastestGoal.playerName }}</b>
-            · {{ gameMinute(payload.goalRecords.fastestGoal.gameTimeSeconds) }}
-          </p>
-          <p v-if="payload?.goalRecords?.latestGoal" class="line">
-            Самый поздний гол: <b>{{ payload.goalRecords.latestGoal.playerName }}</b>
-            · {{ gameMinute(payload.goalRecords.latestGoal.gameTimeSeconds) }}
-          </p>
           <p v-if="payload?.goalRecords?.bestSingleMatchPerformance" class="line">
             За матч: <b>{{ payload.goalRecords.bestSingleMatchPerformance.playerName }}</b>
             · {{ payload.goalRecords.bestSingleMatchPerformance.goals }}
@@ -228,7 +229,7 @@ onUnmounted(() => {
           <h1>Когда забивают в Лиге ИТМО</h1>
           <div v-if="payload?.goalsByTime?.buckets?.length" class="hist" aria-hidden="true">
             <div v-for="bucket in payload.goalsByTime.buckets" :key="bucket.label || bucket.fromMinute || 'bucket'" class="bar-col">
-              <i :style="{ height: barHeight(bucket.goals) }" />
+              <i :class="{ peak: peakBar(bucket.goals) }" :style="{ height: barHeight(bucket.goals) }" />
               <span>{{ bucketTick(bucket) }}</span>
             </div>
           </div>
@@ -332,11 +333,16 @@ onUnmounted(() => {
         </div>
 
         <div v-else class="body final">
-          <p class="kicker">Лига ИТМО</p>
-          <h1>Итоги 2026</h1>
-          <p class="line">Спасибо за сезон. Дальше — новый год на паркете.</p>
-          <button class="primary" type="button" @click.stop="copyLink">Скопировать ссылку</button>
-          <button class="secondary" type="button" @click.stop="goHome">На главную</button>
+          <div class="final-main">
+            <img class="final-mark" src="/brand/logo-mark.png" alt="" />
+            <p class="kicker">Лига ИТМО</p>
+            <h1>{{ yearTitle }}</h1>
+            <p class="line">Спасибо за сезон. Дальше — новый год на паркете.</p>
+          </div>
+          <div class="final-actions">
+            <button class="primary" type="button" @click.stop="copyLink">Скопировать ссылку</button>
+            <button class="secondary" type="button" @click.stop="goHome">На главную</button>
+          </div>
         </div>
       </article>
       <button class="side next" type="button" aria-label="Дальше" @click.stop="next">›</button>
@@ -369,14 +375,17 @@ onUnmounted(() => {
 }
 .top { padding: 12px 16px 0; }
 .progress {
+  display: flex;
+  gap: 3px;
   height: 3px;
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 99px;
-  overflow: hidden;
 }
 .progress i {
-  display: block;
+  flex: 1;
   height: 100%;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.progress i.on {
   background: #52c4f7;
 }
 .chrome {
@@ -426,12 +435,18 @@ h1 {
 }
 .nums b { display: block; font-size: 1.6rem; font-family: var(--font-display); }
 .nums span { color: #c5ddf3; font-size: 0.85rem; }
-.people { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 10px; }
+.people { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.people li, .fact {
+  background: rgba(82, 196, 247, 0.12);
+  border-radius: 16px;
+  padding: 8px 12px;
+}
 .people li { display: flex; gap: 10px; align-items: center; }
-.people b, .line b { color: #fff; }
-.people span, .line { color: #d5e6f5; }
+.who, .fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fact { margin: 0 0 8px; }
+.people b, .fact b, .line b { color: #fff; }
+.people span, .fact span, .line { color: #d5e6f5; }
 .line { margin: 0 0 0.7rem; }
-.duo { color: #aee4ff; }
 .hist {
   display: flex;
   align-items: flex-end;
@@ -457,6 +472,30 @@ h1 {
   border-radius: 6px 6px 2px 2px;
   background: #52c4f7;
 }
+.bar-col i.peak { background: #ffd166; }
+.body.final {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.final-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.final-mark {
+  width: 108px;
+  height: 108px;
+  object-fit: contain;
+  margin-bottom: 0.8rem;
+  filter: drop-shadow(0 0 18px rgba(82, 196, 247, 0.85)) drop-shadow(0 0 36px rgba(174, 228, 255, 0.45));
+}
+.final-main h1 { margin-bottom: 0.6rem; }
+.final-actions { margin-top: auto; }
 .bar-col span {
   color: #c5ddf3;
   font-size: 0.62rem;

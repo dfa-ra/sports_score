@@ -14,7 +14,7 @@ const colors = ['#ffd166', '#52c4f7', '#e8f6ff']
       class="bulb"
       :class="{ extra: index >= 11 }"
       :style="{
-        left: `${((index + 0.5) / 29) * 100}%`,
+        '--i': String(index),
         background: colors[index % colors.length],
         animationDelay: `${(index % 7) * 0.28}s`,
         animationDuration: `${2.5 + (index % 4) * 0.4}s`,
@@ -45,6 +45,7 @@ const colors = ['#ffd166', '#52c4f7', '#e8f6ff']
 .bulb {
   position: absolute;
   top: 12px;
+  left: calc((var(--i) + 0.5) / 29 * 100%);
   width: 8px;
   height: 11px;
   margin-left: -4px;
@@ -64,7 +65,11 @@ const colors = ['#ffd166', '#52c4f7', '#e8f6ff']
 @media (max-width: 640px) {
   .garland { height: 26px; }
   .bulb.extra { display: none; }
-  .bulb { width: 7px; height: 10px; }
+  .bulb {
+    left: calc((var(--i) + 0.5) / 11 * 100%);
+    width: 7px;
+    height: 10px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .bulb { animation: none; opacity: 0.95; }
