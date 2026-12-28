@@ -164,6 +164,7 @@ public class PublicSeoController {
             case "/referee" -> new PageCopy("Судья", SITE + ": матчи судьи");
             case "/analyst" -> new PageCopy("Аналитик", SITE + ": матчи аналитика");
             case "/forbidden" -> new PageCopy("Недостаточно прав", SITE + ": недостаточно прав");
+            case "/recap/2026" -> new PageCopy("Итоги 2026", "Итоги сезона 2026 Лиги ИТМО");
             default -> null;
         };
     }

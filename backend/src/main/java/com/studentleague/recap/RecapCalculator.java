@@ -557,15 +557,30 @@ final class RecapCalculator {
         int homeDeficit = 0;
         int awayDeficit = 0;
         for (MatchEvent event : goals) {
+            if (event.getTeamId() == null) {
+                continue;
+            }
+            boolean ownGoal = OwnGoals.is(event);
             if (match.getHomeTeamId().equals(event.getTeamId())) {
-                home++;
+                if (ownGoal) {
+                    away++;
+                } else {
+                    home++;
+                }
             } else if (match.getAwayTeamId().equals(event.getTeamId())) {
-                away++;
+                if (ownGoal) {
+                    home++;
+                } else {
+                    away++;
+                }
             } else {
                 continue;
             }
             homeDeficit = Math.max(homeDeficit, away - home);
             awayDeficit = Math.max(awayDeficit, home - away);
+        }
+        if (home != match.getHomeScore() || away != match.getAwayScore()) {
+            return null;
         }
         boolean draw = match.getHomeScore() == match.getAwayScore();
         boolean homeWin = match.getHomeScore() > match.getAwayScore();
@@ -584,6 +599,10 @@ final class RecapCalculator {
             result = awayWin ? "win" : "draw";
         }
         if (recovered <= 0 || teamId == null) {
+            return null;
+        }
+        int scored = teamId.equals(match.getHomeTeamId()) ? match.getHomeScore() : match.getAwayScore();
+        if (recovered > scored) {
             return null;
         }
         return new Comeback(recovered, new RecapComeback(

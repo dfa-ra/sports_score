@@ -48,6 +48,7 @@ COPIES = {
     "/referee": "Лига ИТМО: матчи судьи",
     "/analyst": "Лига ИТМО: матчи аналитика",
     "/forbidden": "Лига ИТМО: недостаточно прав",
+    "/recap/2026": "Итоги сезона 2026 Лиги ИТМО",
 }
 
 class Handler(BaseHTTPRequestHandler):
@@ -209,7 +210,7 @@ EOF
   assert_absent "$body" 'id="app"'
 
   for path in /calendar /live /tournaments /teams /players /privacy /terms \
-      /forgot-password /reset-password /profile /my-team /admin /referee /analyst /forbidden; do
+      /forgot-password /reset-password /profile /my-team /admin /referee /analyst /forbidden /recap/2026; do
     curl -fsS -A 'TelegramBot (like TwitterBot)' "$base$path" -o "$body"
     assert_absent "$body" "Страница не найдена"
     assert_absent "$body" 'id="app"'

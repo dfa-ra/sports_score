@@ -106,6 +106,73 @@ class RecapCalculatorTest {
     }
 
     @Test
+    void mismatchedOneAllDrawIsNotAComeback() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID homeScorer = UUID.randomUUID();
+        UUID awayScorer = UUID.randomUUID();
+        Match match = finished(home, away, 1, 1);
+        List<MatchEvent> events = List.of(
+                goal(match.getId(), awayScorer, away, 60, 1),
+                goal(match.getId(), awayScorer, away, 120, 1),
+                goal(match.getId(), homeScorer, home, 400, 1)
+        );
+
+        RecapResponse recap = RecapCalculator.build(
+                List.of(match),
+                Map.of(match.getId(), events),
+                Map.of(),
+                Map.of(
+                        homeScorer, profile(homeScorer, "Иван", "Смирнов"),
+                        awayScorer, profile(awayScorer, "Пётр", "Орлов")
+                ),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.matchRecords().highestScoringMatch().goals()).isEqualTo(2);
+        assertThat(recap.matchRecords().biggestComeback()).isNull();
+    }
+
+    @Test
+    void matchingReplayStillSelectsAValidComeback() {
+        UUID home = UUID.randomUUID();
+        UUID away = UUID.randomUUID();
+        UUID homeScorer = UUID.randomUUID();
+        UUID awayScorer = UUID.randomUUID();
+        Match broken = finished(home, away, 1, 1);
+        Match valid = finished(home, away, 2, 1);
+        List<MatchEvent> brokenEvents = List.of(
+                goal(broken.getId(), awayScorer, away, 40, 1),
+                goal(broken.getId(), awayScorer, away, 80, 1),
+                goal(broken.getId(), homeScorer, home, 200, 1)
+        );
+        List<MatchEvent> validEvents = List.of(
+                goal(valid.getId(), awayScorer, away, 50, 1),
+                goal(valid.getId(), homeScorer, home, 300, 1),
+                goal(valid.getId(), homeScorer, home, 700, 2)
+        );
+
+        RecapResponse recap = RecapCalculator.build(
+                List.of(broken, valid),
+                Map.of(broken.getId(), brokenEvents, valid.getId(), validEvents),
+                Map.of(),
+                Map.of(
+                        homeScorer, profile(homeScorer, "Иван", "Смирнов"),
+                        awayScorer, profile(awayScorer, "Пётр", "Орлов")
+                ),
+                Map.of(home, team(home, "Физтех"), away, team(away, "Юристы")),
+                Map.of()
+        );
+
+        assertThat(recap.matchRecords().biggestComeback().matchId()).isEqualTo(valid.getId());
+        assertThat(recap.matchRecords().biggestComeback().deficit()).isEqualTo(1);
+        assertThat(recap.matchRecords().biggestComeback().homeScore()).isEqualTo(2);
+        assertThat(recap.matchRecords().biggestComeback().awayScore()).isEqualTo(1);
+        assertThat(recap.matchRecords().biggestComeback().result()).isEqualTo("win");
+    }
+
+    @Test
     void duoCountsGoalsWithScorerAndAssister() {
         UUID home = UUID.randomUUID();
         UUID away = UUID.randomUUID();
