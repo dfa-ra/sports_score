@@ -57,6 +57,9 @@ public class Tournament {
     @Column(name = "competition_stage", nullable = false, length = 16)
     private CompetitionStage competitionStage = CompetitionStage.GROUPS;
 
+    @Column(name = "exclude_from_recap", nullable = false)
+    private boolean excludeFromRecap;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -175,6 +178,14 @@ public class Tournament {
 
     public void setCompetitionStage(CompetitionStage competitionStage) {
         this.competitionStage = competitionStage;
+    }
+
+    public boolean isExcludeFromRecap() {
+        return excludeFromRecap;
+    }
+
+    public void setExcludeFromRecap(boolean excludeFromRecap) {
+        this.excludeFromRecap = excludeFromRecap;
     }
 
     public Instant getCreatedAt() {

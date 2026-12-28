@@ -8,6 +8,7 @@ import com.studentleague.tournaments.domain.TournamentStatus;
 import com.studentleague.tournaments.dto.CalendarImportResponse;
 import com.studentleague.tournaments.dto.CreateTournamentRequest;
 import com.studentleague.tournaments.dto.RegisterTeamRequest;
+import com.studentleague.tournaments.dto.RecapExclusionRequest;
 import com.studentleague.tournaments.dto.ReplaceTournamentTablesRequest;
 import com.studentleague.tournaments.dto.TournamentCatalogResponse;
 import com.studentleague.tournaments.dto.TournamentFormatResponse;
@@ -34,6 +35,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -125,6 +127,16 @@ public class TournamentController {
     @Operation(summary = "Update tournament (ADMIN)")
     public TournamentResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateTournamentRequest request) {
         return tournamentService.update(id, request);
+    }
+
+    @PatchMapping("/{id}/recap-exclusion")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Exclude or include a tournament in the year recap (ADMIN)")
+    public TournamentResponse recapExclusion(
+            @PathVariable UUID id,
+            @Valid @RequestBody RecapExclusionRequest request
+    ) {
+        return tournamentService.setRecapExclusion(id, request.excludeFromRecap());
     }
 
     @DeleteMapping("/{id}")

@@ -29,7 +29,7 @@ public class RecapCache {
         return loaded;
     }
 
-    void clear() {
+    public void clear() {
         slot.set(null);
     }
 

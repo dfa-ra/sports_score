@@ -14,6 +14,7 @@ public record UpdateTournamentRequest(
         LocalDate endDate,
         TournamentStatus status,
         @Size(max = 64) String format,
-        Integer maxSquadSize
+        Integer maxSquadSize,
+        Boolean excludeFromRecap
 ) {
 }

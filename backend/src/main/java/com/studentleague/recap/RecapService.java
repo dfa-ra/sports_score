@@ -118,7 +118,8 @@ public class RecapService {
     }
 
     private Corpus loadCorpus() {
-        Set<UUID> publicIds = tournamentRepository.findByStatusInOrderByStartDateDescCreatedAtDesc(PUBLIC).stream()
+        Set<UUID> publicIds = tournamentRepository
+                .findByStatusInAndExcludeFromRecapFalseOrderByStartDateDescCreatedAtDesc(PUBLIC).stream()
                 .map(Tournament::getId)
                 .collect(Collectors.toSet());
         List<Match> matches = publicIds.isEmpty()

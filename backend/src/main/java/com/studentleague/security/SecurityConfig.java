@@ -166,6 +166,7 @@ public class SecurityConfig {
                         // Role checks live here so they run before @Valid. Method security is too late.
                         .requestMatchers(HttpMethod.POST, "/api/v1/tournaments").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/tournaments/*").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/tournaments/*/recap-exclusion").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/tournaments/*/tables").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/tournaments/*/calendar/import").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/tournaments/*/teams/*/approve").hasRole("ADMIN")

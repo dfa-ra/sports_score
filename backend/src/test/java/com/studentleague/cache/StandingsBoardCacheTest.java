@@ -8,6 +8,7 @@ import com.studentleague.matches.repository.MatchRefereeRepository;
 import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.notifications.NotificationService;
 import com.studentleague.players.repository.PlayerProfileRepository;
+import com.studentleague.recap.RecapCache;
 import com.studentleague.sports.repository.SportRepository;
 import com.studentleague.teams.repository.TeamRepository;
 import com.studentleague.tournaments.entity.Tournament;
@@ -79,7 +80,8 @@ class StandingsBoardCacheTest {
                 mock(NotificationService.class),
                 formatRegistry,
                 cache,
-                mock(TournamentRosterGuard.class)
+                mock(TournamentRosterGuard.class),
+                mock(RecapCache.class)
         );
 
         service.standings(tournamentId);
