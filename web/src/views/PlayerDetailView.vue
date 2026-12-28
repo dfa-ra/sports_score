@@ -60,8 +60,90 @@ watch(() => route.params.id, load)
       <CopyChip :value="String(card.id)" label="Скопировать id игрока" />
     </AdminOnly>
   </section>
+  <section v-else class="stack page" aria-hidden="true">
+    <div class="skel-hero">
+      <span class="skel-avatar"></span>
+      <span class="skel-who">
+        <span class="skel-line wide"></span>
+        <span class="skel-line"></span>
+        <span class="skel-pill"></span>
+      </span>
+      <span class="skel-kpis">
+        <span></span><span></span><span></span>
+      </span>
+    </div>
+    <div class="skel-games">
+      <span v-for="n in 3" :key="n" class="skel-row"></span>
+    </div>
+  </section>
 </template>
 
 <style scoped>
 .page { gap: 0.75rem; }
+.skel-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  padding: 28px 32px;
+  border-radius: 22px;
+  background: linear-gradient(125deg, #00205b 0%, #001433 100%);
+}
+.skel-avatar,
+.skel-line,
+.skel-pill,
+.skel-kpis span,
+.skel-row {
+  display: block;
+  background: linear-gradient(90deg, rgba(255,255,255,0.08), rgba(255,255,255,0.18), rgba(255,255,255,0.08));
+  background-size: 200% 100%;
+}
+.skel-avatar {
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+}
+.skel-who { display: grid; gap: 10px; min-width: 0; }
+.skel-line { height: 16px; width: 42%; border-radius: 999px; }
+.skel-line.wide { height: 28px; width: 68%; }
+.skel-pill { height: 32px; width: 180px; max-width: 100%; border-radius: 999px; }
+.skel-kpis { display: grid; grid-template-columns: repeat(3, 96px); gap: 10px; }
+.skel-kpis span { height: 68px; border-radius: 16px; }
+.skel-games {
+  display: grid;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.skel-row {
+  height: 72px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, #eef3f8, #f7fafc, #eef3f8);
+  background-size: 200% 100%;
+}
+.skel-row:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  .skel-hero {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+    padding: 20px 16px;
+  }
+  .skel-avatar { width: 76px; height: 76px; }
+  .skel-kpis {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .skel-games {
+    background: transparent;
+    border: 0;
+    gap: 10px;
+  }
+  .skel-row {
+    height: 118px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+}
 </style>
