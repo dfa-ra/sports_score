@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,4 +19,6 @@ public interface MatchAnalystStatsRepository extends JpaRepository<MatchAnalystS
     Optional<MatchAnalystStats> lockByMatchId(@Param("matchId") UUID matchId);
 
     void deleteByMatchId(UUID matchId);
+
+    List<MatchAnalystStats> findByMatchIdIn(Collection<UUID> matchIds);
 }

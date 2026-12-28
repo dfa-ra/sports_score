@@ -7,6 +7,9 @@ import { appVersionLabel, appVersionTitle } from './lib/appVersion'
 import { SITE_NAME } from './lib/brand'
 import { headerAccountLinks, headerAuthSlot } from './lib/headerAuth'
 import BrandMark from './components/BrandMark.vue'
+import NewYearGarland from './components/NewYearGarland.vue'
+import NewYearSplash from './components/NewYearSplash.vue'
+import { markSplashSeen, newYearActive, shouldShowSplash } from './lib/newYear'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -27,6 +30,10 @@ const accountRoot = ref<HTMLElement | null>(null)
 const compactQuery = '(max-width: 1023px)'
 const compact = ref(typeof window !== 'undefined' && window.matchMedia(compactQuery).matches)
 let compactMedia: MediaQueryList | null = null
+const nyActive = computed(() => newYearActive())
+const recapPage = computed(() => route.path === '/recap/2026')
+const splashOpen = ref(false)
+const startedPath = typeof window === 'undefined' ? '' : window.location.pathname
 
 const commonLinks = [
   { to: '/', label: 'Главная' },
@@ -75,6 +82,7 @@ onMounted(() => {
   compactMedia.addEventListener('change', syncCompact)
   document.addEventListener('pointerdown', onPointerDown)
   document.addEventListener('keydown', onKey)
+  splashOpen.value = shouldShowSplash(startedPath)
 })
 
 onUnmounted(() => {
@@ -104,9 +112,15 @@ watch(compact, () => {
 
 const pageFrame = computed(() => {
   if (route.path === '/') return 'home-bleed'
+  if (route.path === '/recap/2026') return 'recap-bleed'
   if (route.path === '/referee' || route.path.startsWith('/referee/')) return 'referee-frame rise'
   return 'container rise'
 })
+
+function closeSplash() {
+  splashOpen.value = false
+  markSplashSeen(localStorage)
+}
 
 const q2Chrome = computed(() => {
   const name = String(route.name || '')
@@ -125,8 +139,9 @@ const stickyChrome = computed(() => {
 </script>
 
 <template>
-  <div class="shell" :data-mood="mood">
-    <header class="chrome" :class="{ pin: stickyChrome, 'q2-pin': q2Chrome }">
+  <div class="shell" :data-mood="mood" :class="{ recap: recapPage }">
+    <NewYearSplash v-if="splashOpen" @close="closeSplash" />
+    <header v-if="!recapPage" class="chrome" :class="{ pin: stickyChrome, 'q2-pin': q2Chrome }">
       <div class="nav-bar">
         <div class="container nav-inner">
           <RouterLink class="brand" to="/" :title="SITE_NAME">
@@ -210,12 +225,13 @@ const stickyChrome = computed(() => {
         </div>
       </div>
     </header>
-    <main class="main" :class="{ flush: route.path === '/' }">
+    <NewYearGarland v-if="nyActive && !recapPage" />
+    <main class="main" :class="{ flush: route.path === '/' || recapPage }">
       <div :class="pageFrame">
         <RouterView />
       </div>
     </main>
-    <footer class="foot">
+    <footer v-if="!recapPage" class="foot">
       <div class="container foot-inner">
         <span class="foot-ver" :title="appVersionTitle">{{ appVersionLabel }}</span>
       </div>
@@ -225,7 +241,9 @@ const stickyChrome = computed(() => {
 </template>
 
 <style scoped>
-.shell { min-height: 100vh; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; }
+.shell { min-height: 100vh; min-width: 0; display: grid; grid-template-rows: auto auto 1fr auto; }
+.shell.recap { grid-template-rows: 1fr; background: #071226; }
+.recap-bleed { min-width: 0; }
 .shell > * { min-width: 0; }
 .chrome { background: var(--navy); color: #fff; }
 .chrome.pin {

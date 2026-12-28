@@ -85,6 +85,14 @@
   --radius-xl: 22px;
   --font-display: "Tektur", "Arial Narrow", sans-serif;
   --font-body: "Tektur", "Segoe UI", system-ui, sans-serif;
+}
+
+html.recap-lock,
+html.recap-lock body {
+  background: #071226;
+}
+
+:root {
   --standing-form-slot: 18px;
   --standing-form-gap: 4px;
   --standing-form-col: calc(4 * var(--standing-form-slot) + 3 * var(--standing-form-gap));

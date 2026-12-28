@@ -56,6 +56,7 @@ class PublicSurfaceSecurityTest extends AbstractIntegrationTest {
             "/api/v1/statistics/scorers",
             "/api/v1/home",
             "/api/v1/home/overview",
+            "/api/v1/recap/2026",
             "/api/v1/statistics/summary",
             "/api/v1/gallery",
             "/api/v1/tournaments/formats"

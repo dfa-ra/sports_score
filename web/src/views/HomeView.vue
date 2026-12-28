@@ -42,6 +42,9 @@ import { nameForms, registeredName } from '../lib/playerTitle'
 import FitName from '../components/FitName.vue'
 import { scheduleRevision } from '../lib/scheduleRefresh'
 import { tableRouteQuery } from '../lib/tableQuery'
+import { newYearActive } from '../lib/newYear'
+
+const nyActive = computed(() => newYearActive())
 
 const loaded = ref(false)
 const failed = ref(false)
@@ -276,16 +279,19 @@ onUnmounted(() => {
 
 <template>
   <section class="home-v2">
-    <div class="band">
+    <div class="band" :class="{ snow: nyActive }">
+      <div v-if="nyActive" class="snow-dust" aria-hidden="true"></div>
       <div class="container">
         <div v-if="!loaded" class="skeleton sk-hero" aria-hidden="true" />
         <div v-else-if="failed" class="hero-card hero-state" role="alert">
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
           <p>Не удалось загрузить матчи</p>
           <button class="hv-btn" type="button" @click="load()">Повторить</button>
         </div>
         <div v-else-if="offseason || plainHero" class="hero-card hero-state">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
           <div>
+            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
             <h1>{{ SITE_NAME }}</h1>
             <div class="acts">
               <RouterLink class="hv-btn" to="/calendar">Игры</RouterLink>
@@ -304,6 +310,7 @@ onUnmounted(() => {
         <div v-else class="hero-card hero-match" :class="{ 'has-live': livePreview.length }">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
           <div>
+            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
             <p class="eyebrow">Ближайший матч · {{ heroWhen(nextMatch?.scheduledAt, now) }}</p>
             <div class="vs">
               <div class="side">
@@ -684,6 +691,33 @@ onUnmounted(() => {
   padding-top: 0.9rem;
   padding-bottom: 1.5rem;
 }
+.band.snow { position: relative; overflow: hidden; }
+.snow-dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(232, 246, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 28% 42%, rgba(174, 228, 255, 0.55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 63% 22%, rgba(232, 246, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 81% 58%, rgba(174, 228, 255, 0.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 47% 74%, rgba(232, 246, 255, 0.45), transparent 60%);
+}
+.ny-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 0.7rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(82, 196, 247, 0.16);
+  border: 1px solid rgba(82, 196, 247, 0.38);
+  color: #aee4ff;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+.ny-pill:hover { color: #e8f6ff; text-decoration: none; }
 .block { padding-top: 1.5rem; }
 .block:last-child { padding-bottom: 0.5rem; }
 .hero-card {

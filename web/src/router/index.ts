@@ -9,6 +9,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), meta: { title: 'Главная', description: 'Лига ИТМО: бомбардиры и ассистенты' } },
+    { path: '/recap/2026', name: 'recap-2026', component: () => import('../views/RecapView.vue'), meta: { title: 'Итоги 2026', description: 'Итоги сезона 2026 Лиги ИТМО' } },
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { guest: true, title: 'Вход', description: 'Лига ИТМО: вход' } },
     { path: '/register', name: 'register', component: () => import('../views/RegisterView.vue'), meta: { guest: true, title: 'Регистрация', description: 'Лига ИТМО: регистрация' } },
     { path: '/forgot-password', name: 'forgot-password', component: () => import('../views/ForgotPasswordView.vue'), meta: { guest: true, title: 'Восстановление пароля', description: 'Лига ИТМО: восстановление пароля' } },

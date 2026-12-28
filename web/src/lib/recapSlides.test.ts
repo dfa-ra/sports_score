@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { recapIsEmpty, recapSlides, type RecapPayload } from './recapSlides.ts'
+
+test('empty recap has no slides', () => {
+  assert.equal(recapIsEmpty({ year: 2026, summary: null, attack: null }), true)
+  assert.deepEqual(recapSlides({ year: 2026, summary: null }), [])
+})
+
+test('null blocks are skipped and the final card stays', () => {
+  const payload: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 4, goals: 9, goalsPerMatch: 2.3, teams: 4, players: 12, tournamentsCount: 1 },
+    attack: { topScorers: [{ playerName: 'Смирнов Иван', goals: 3 }], topAssister: null, topGoalContributions: null, topDuo: null },
+    goalRecords: null,
+    teamRecords: { bestAttack: { teamName: 'Физтех', goals: 8 }, bestDefense: null, longestWinStreak: null },
+    matchRecords: null,
+    goalkeepersAndSaves: null,
+    discipline: { totalYellowCards: 2, totalRedCards: null, hottestMatch: null, cleanestTeam: null },
+    personal: null,
+  }
+  assert.deepEqual(
+    recapSlides(payload).map((slide) => slide.id),
+    ['summary', 'attack', 'teams', 'discipline', 'final'],
+  )
+})
+
+test('personal slide appears only when the API sent a player block', () => {
+  const payload: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 1 },
+    personal: { playerName: 'Смирнов Иван', appearances: 1, goals: 1 },
+  }
+  assert.deepEqual(
+    recapSlides(payload).map((slide) => slide.id),
+    ['summary', 'personal', 'final'],
+  )
+})
