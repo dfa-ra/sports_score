@@ -685,8 +685,7 @@ onUnmounted(() => {
 }
 .container { width: min(1120px, calc(100% - 2rem)); margin: 0 auto; min-width: 0; }
 .band {
-  background-color: var(--navy);
-  background-image: radial-gradient(900px 260px at 92% 0%, rgba(76, 180, 229, 0.22), transparent 70%);
+  background: var(--navy);
   padding-top: 1.15rem;
   padding-bottom: 1.75rem;
 }
@@ -912,11 +911,19 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 .chips::before { content: ""; flex: 0 0 1.7rem; }
 .chips::after { content: ""; flex: 0 0 3.25rem; }
-.chip-label, .tab-label { display: inline-block; max-width: 100%; vertical-align: bottom; }
+.chip-label, .tab-label { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; line-height: 1; }
 .chip, .tabs button {
   flex: 0 0 auto; white-space: nowrap; border: 1px solid var(--line); background: #fff; color: var(--navy);
   border-radius: 999px; padding: 0.45rem 0.85rem; font-family: var(--font-display);
   font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  line-height: 1;
+  padding: 9px 18px 11px;
 }
 .chip.on { background: var(--ice); border-color: var(--ice); }
 .tabs {
@@ -1480,8 +1487,31 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   line-height: 1.1;
 }
 .home-v2 .sk-stats { border-radius: var(--card-radius); }
-.home-v2 .matches-card .chips::before { flex-basis: var(--card-pad); }
-.home-v2 .matches-card .chips { scroll-padding-inline-start: var(--card-pad); }
+.home-v2 .matches-card .filters {
+  height: auto;
+  padding: var(--card-pad) 0;
+  display: block;
+}
+.home-v2 .matches-card .chips {
+  padding: 0;
+  align-items: center;
+  scroll-padding-inline-start: var(--card-pad);
+}
+.home-v2 .matches-card .chips::before {
+  content: none;
+  display: none;
+  flex: 0 0 0;
+}
+.home-v2 .matches-card .chip:first-of-type { margin-inline-start: var(--card-pad); }
+.home-v2 .matches-card .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 0;
+  line-height: 1;
+  padding: 9px 18px 11px;
+}
 .home-v2 .home-feed .feed-cards {
   padding-left: var(--card-pad);
   scroll-padding-inline: var(--card-pad);

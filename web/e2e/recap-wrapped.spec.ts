@@ -182,6 +182,25 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
     return garland && card ? card.top - garland.bottom : 0
   })
   expect(mobileAir).toBeGreaterThan(10)
+  const loginGap = await page.evaluate(() => {
+    const session = document.querySelector('.session')?.getBoundingClientRect()
+    const cord = document.querySelector('.garland .cord')?.getBoundingClientRect()
+    return session && cord ? cord.top - session.bottom : 0
+  })
+  expect(loginGap).toBeGreaterThanOrEqual(6)
+  expect(loginGap).toBeLessThanOrEqual(14)
+  const sessionBox = await page.locator('.session').boundingBox()
+  if (sessionBox) {
+    await page.screenshot({
+      path: '/opt/cursor/artifacts/ny_login_garland_375.png',
+      clip: {
+        x: Math.max(0, sessionBox.x - 24),
+        y: Math.max(0, sessionBox.y - 8),
+        width: Math.min(375, sessionBox.width + 48),
+        height: 90,
+      },
+    })
+  }
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_375.png', fullPage: false })
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -202,6 +221,21 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
   expect(seam.boxShadow).toBe('none')
   expect(seam.cordStroke).toBe('rgba(255,255,255,0.28)')
   expect(seam.cordWidth).toBe('1.5')
+  const navySeam = await page.evaluate(() => {
+    const header = document.querySelector('header.chrome')
+    const garland = document.querySelector('.garland')
+    const band = document.querySelector('.home-v2 .band')
+    return {
+      header: header ? getComputedStyle(header).backgroundColor : '',
+      garland: garland ? getComputedStyle(garland).backgroundColor : '',
+      band: band ? getComputedStyle(band).backgroundColor : '',
+      bandImage: band ? getComputedStyle(band).backgroundImage : '',
+    }
+  })
+  expect(navySeam.header).toBe('rgb(0, 32, 91)')
+  expect(navySeam.garland).toBe('rgb(0, 32, 91)')
+  expect(navySeam.band).toBe('rgb(0, 32, 91)')
+  expect(navySeam.bandImage).toBe('none')
   const headerBox = await page.locator('header.chrome').boundingBox()
   if (headerBox) {
     await page.screenshot({
@@ -224,6 +258,18 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
     return garland && card ? card.top - garland.bottom : 0
   })
   expect(desktopAir).toBeGreaterThan(10)
+  const login = await page.locator('.session').boundingBox()
+  if (login) {
+    await page.screenshot({
+      path: '/opt/cursor/artifacts/ny_login_garland_1440.png',
+      clip: {
+        x: Math.max(0, login.x - 40),
+        y: Math.max(0, login.y - 8),
+        width: Math.min(1440 - Math.max(0, login.x - 40), 220),
+        height: 100,
+      },
+    })
+  }
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_1440.png', fullPage: false })
 })
 
@@ -275,6 +321,42 @@ test('home page below the navy header stays light so section titles read', async
       return garland && card ? card.top - garland.bottom : 0
     })
     expect(air).toBeGreaterThan(10)
+    const chipFit = await page.evaluate(() => {
+      const filters = document.querySelector('.matches-card .filters')
+      const chip = document.querySelector('.matches-card .chip')
+      if (!filters || !chip) return null
+      const fb = filters.getBoundingClientRect()
+      const cb = chip.getBoundingClientRect()
+      const style = getComputedStyle(chip)
+      return {
+        top: cb.top - fb.top,
+        left: cb.left - fb.left,
+        bottom: fb.bottom - cb.bottom,
+        padTop: style.paddingTop,
+        padBottom: style.paddingBottom,
+        display: style.display,
+        align: style.alignItems,
+      }
+    })
+    expect(chipFit).toBeTruthy()
+    expect(Math.abs((chipFit?.top || 0) - (chipFit?.left || 0))).toBeLessThanOrEqual(3)
+    expect(Math.abs((chipFit?.top || 0) - (chipFit?.bottom || 0))).toBeLessThanOrEqual(3)
+    expect(chipFit?.padTop).toBe('9px')
+    expect(chipFit?.padBottom).toBe('11px')
+    expect(['inline-flex', 'flex']).toContain(chipFit?.display)
+    expect(chipFit?.align).toBe('center')
+    const chipBox = await page.locator('.matches-card .chip').first().boundingBox()
+    if (chipBox) {
+      await page.screenshot({
+        path: `/opt/cursor/artifacts/ny_matches_chip_${size.width}.png`,
+        clip: {
+          x: Math.max(0, chipBox.x - 40),
+          y: Math.max(0, chipBox.y - 40),
+          width: Math.min(size.width, 420),
+          height: 120,
+        },
+      })
+    }
     await page.screenshot({ path: `/opt/cursor/artifacts/ny_home_light_${size.width}.png`, fullPage: true })
     const headerBox = await page.locator('header.chrome').boundingBox()
     const matchesBox = await page.locator('.matches-block').boundingBox()

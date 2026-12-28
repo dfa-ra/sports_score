@@ -113,9 +113,11 @@ onUnmounted(() => {
 .garland {
   position: relative;
   z-index: 12;
-  height: 32px;
-  margin-top: -6px;
+  box-sizing: border-box;
+  height: 36px;
+  margin-top: 0;
   margin-bottom: 0;
+  padding-top: 4px;
   overflow: hidden;
   pointer-events: none;
   background: transparent;
@@ -125,7 +127,9 @@ onUnmounted(() => {
 }
 .garland.inline {
   z-index: 1;
+  height: 32px;
   margin: 0;
+  padding-top: 0;
   background: transparent;
 }
 .wire {
