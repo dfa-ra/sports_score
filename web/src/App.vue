@@ -234,7 +234,7 @@ const stickyChrome = computed(() => {
         </div>
       </div>
     </header>
-    <NewYearGarland v-if="nyActive && (!recapPage || recapOverSite)" />
+    <NewYearGarland v-if="nyActive && (!recapPage || recapOverSite)" :navy="shownPath === '/'" />
     <main class="main" :class="{ flush: shownPath === '/' || (recapPage && !recapOverSite) }">
       <div :class="pageFrame">
         <RouterView v-slot="{ Component, route: viewRoute }">

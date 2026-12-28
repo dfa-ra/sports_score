@@ -6,9 +6,11 @@ const COLORS = ['#ffd166', '#52c4f7', '#f0f9ff', '#ffd166', '#67e8f9'] as const
 const props = withDefaults(defineProps<{
   even?: boolean
   inline?: boolean
+  navy?: boolean
 }>(), {
   even: false,
   inline: false,
+  navy: false,
 })
 
 const root = ref<HTMLElement | null>(null)
@@ -74,7 +76,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="root" class="garland" :class="{ inline }" aria-hidden="true">
+  <div ref="root" class="garland" :class="{ inline, navy }" aria-hidden="true">
     <svg class="wire" :viewBox="`0 0 ${width} 32`">
       <path class="cord" :d="wirePath" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
       <g v-for="bulb in bulbs" :key="bulb.i" class="lamp" :style="{
@@ -113,9 +115,12 @@ onUnmounted(() => {
   z-index: 12;
   height: 32px;
   margin-top: -6px;
-  margin-bottom: -22px;
+  margin-bottom: 0;
   overflow: hidden;
   pointer-events: none;
+  background: transparent;
+}
+.garland.navy {
   background: var(--navy);
 }
 .garland.inline {

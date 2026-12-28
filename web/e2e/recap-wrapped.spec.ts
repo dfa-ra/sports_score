@@ -176,6 +176,12 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
     return { pill, title }
   })
   expect(mobilePill.pill.y).toBeGreaterThan((mobilePill.title?.bottom || 0) - 1)
+  const mobileAir = await page.evaluate(() => {
+    const garland = document.querySelector('.garland')?.getBoundingClientRect()
+    const card = document.querySelector('.hero-card')?.getBoundingClientRect()
+    return garland && card ? card.top - garland.bottom : 0
+  })
+  expect(mobileAir).toBeGreaterThan(10)
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_375.png', fullPage: false })
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -212,6 +218,12 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
   expect(desktop.pill && desktop.copy && desktop.card).toBeTruthy()
   expect(desktop.pill!.x).toBeGreaterThan(desktop.copy!.right - 8)
   expect(desktop.pill!.x).toBeGreaterThan((desktop.card!.x + desktop.card!.width / 2) - 40)
+  const desktopAir = await page.evaluate(() => {
+    const garland = document.querySelector('.garland')?.getBoundingClientRect()
+    const card = document.querySelector('.hero-card')?.getBoundingClientRect()
+    return garland && card ? card.top - garland.bottom : 0
+  })
+  expect(desktopAir).toBeGreaterThan(10)
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_1440.png', fullPage: false })
 })
 
@@ -257,6 +269,25 @@ test('home page below the navy header stays light so section titles read', async
     expect((runningRgb[0] || 0) + (runningRgb[1] || 0) + (runningRgb[2] || 0)).toBeLessThan(180)
     const pageRgb = colors.pageBg.match(/\d+/g)?.map(Number) || []
     expect((pageRgb[0] || 0) + (pageRgb[1] || 0) + (pageRgb[2] || 0)).toBeGreaterThan(500)
+    const air = await page.evaluate(() => {
+      const garland = document.querySelector('.garland')?.getBoundingClientRect()
+      const card = document.querySelector('.hero-card')?.getBoundingClientRect()
+      return garland && card ? card.top - garland.bottom : 0
+    })
+    expect(air).toBeGreaterThan(10)
     await page.screenshot({ path: `/opt/cursor/artifacts/ny_home_light_${size.width}.png`, fullPage: true })
+    const headerBox = await page.locator('header.chrome').boundingBox()
+    const matchesBox = await page.locator('.matches-block').boundingBox()
+    if (headerBox && matchesBox) {
+      await page.screenshot({
+        path: `/opt/cursor/artifacts/ny_home_air_${size.width}.png`,
+        clip: {
+          x: 0,
+          y: headerBox.y,
+          width: size.width,
+          height: Math.min(size.height, matchesBox.y + 120 - headerBox.y),
+        },
+      })
+    }
   }
 })

@@ -687,8 +687,8 @@ onUnmounted(() => {
 .band {
   background-color: var(--navy);
   background-image: radial-gradient(900px 260px at 92% 0%, rgba(76, 180, 229, 0.22), transparent 70%);
-  padding-top: 0.9rem;
-  padding-bottom: 1.5rem;
+  padding-top: 1.15rem;
+  padding-bottom: 1.75rem;
 }
 .band.snow {
   position: relative;
@@ -1211,7 +1211,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 @media (max-width: 720px) {
   .container { width: min(1120px, calc(100% - 2 * var(--page-gutter))); }
-  .band { padding: 10px 0; }
+  .band,
+  .home-v2 .band { padding: 14px 0 18px; }
   .block { padding-top: 12px; }
   .hero-card {
     background: #0a2149;
@@ -1223,6 +1224,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
     padding: 12px;
     min-height: 0;
   }
+  .hero-state { padding: 18px 16px; }
   .hero-card.has-live, .hero-card:has(.livebar) { min-height: 0; }
   .wm { width: 140px; opacity: 0.15; right: -8px; top: -18px; }
   .eyebrow { font-size: 11px; font-weight: 700; line-height: 14px; letter-spacing: 0.06em; }
@@ -1367,7 +1369,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .scorer-empty { min-height: calc(5 * 56px); }
   .srow > div { min-width: 0; }
   .srow .nm { display: block; min-width: 0; }
-  .hero-state { padding: 16px; }
+  .hero-state { padding: 18px 16px; }
   .hero-state > div { display: block; min-width: 0; }
   .hero-state h1 {
     position: static;
@@ -1454,7 +1456,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   --stat-size: 18px;
 }
 .home-v2 .container { width: min(1120px, calc(100% - 32px)); }
-.home-v2 .band { padding-bottom: 0; }
+@media (min-width: 721px) {
+  .home-v2 .band { padding-bottom: 1.75rem; }
+}
 .home-v2 .block { padding-top: var(--block-gap); }
 .home-v2 .card { border-radius: var(--card-radius); }
 .home-v2 .section-title { margin: 0 0 12px; }
