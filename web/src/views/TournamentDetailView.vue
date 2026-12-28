@@ -21,6 +21,18 @@ import { setPageMeta } from '../lib/pageMeta'
 import { registeredName } from '../lib/playerTitle'
 import NotFoundView from './NotFoundView.vue'
 import { publicTournamentDescription } from '../lib/tournamentCopy'
+import {
+  applyRecapExclusionResponse,
+  recapExclusionPath,
+  RECAP_EXCLUDE_LABEL,
+  RECAP_EXCLUDED_OK,
+  RECAP_EXCLUSION_ERROR,
+  RECAP_HIDDEN_BADGE,
+  RECAP_INCLUDE_LABEL,
+  RECAP_INCLUDED_NOTE,
+  RECAP_INCLUDED_OK,
+  tournamentExcludedFromRecap,
+} from '../lib/recapExclusion'
 import AdminOnly from '../components/AdminOnly.vue'
 import DeleteTournamentCard from '../components/DeleteTournamentCard.vue'
 import { deleteImpactFromLists } from '../lib/deleteTournament'
@@ -80,6 +92,8 @@ const calendarFile = ref<File | null>(null)
 const error = ref('')
 const ok = ref('')
 const pending = ref(false)
+const recapPending = ref(false)
+const excludedFromRecap = computed(() => tournamentExcludedFromRecap(tournament.value))
 const showMatchForm = ref(false)
 const applying = ref(false)
 const applyNote = ref('')
@@ -230,6 +244,24 @@ async function load() {
 function onApplied(message: string) {
   applyNote.value = message
   load()
+}
+
+async function toggleRecapExclusion() {
+  const id = tournament.value?.id
+  if (!id || recapPending.value) return
+  const next = !tournamentExcludedFromRecap(tournament.value)
+  error.value = ''
+  ok.value = ''
+  recapPending.value = true
+  try {
+    const { data } = await api.patch(recapExclusionPath(id), { excludeFromRecap: next })
+    tournament.value = applyRecapExclusionResponse(tournament.value, data, next)
+    ok.value = next ? RECAP_EXCLUDED_OK : RECAP_INCLUDED_OK
+  } catch (e: unknown) {
+    error.value = apiError(e, RECAP_EXCLUSION_ERROR)
+  } finally {
+    recapPending.value = false
+  }
 }
 
 async function save(event?: Event) {
@@ -827,6 +859,22 @@ async function exclude(team: { teamId: string; teamName?: string }) {
       <p v-if="error" class="form-error">{{ error }}</p>
       <p v-if="ok" class="form-ok">{{ ok }}</p>
       <h2>Настройки турнира</h2>
+      <div class="recap-bar" :class="{ off: excludedFromRecap }">
+        <div class="recap-copy">
+          <span v-if="excludedFromRecap" class="recap-badge">{{ RECAP_HIDDEN_BADGE }}</span>
+          <p v-else class="muted recap-note">{{ RECAP_INCLUDED_NOTE }}</p>
+        </div>
+        <button
+          class="btn"
+          :class="excludedFromRecap ? '' : 'secondary'"
+          type="button"
+          :disabled="recapPending"
+          @click="toggleRecapExclusion"
+        >
+          <span v-if="recapPending" class="spinner" aria-hidden="true"></span>
+          {{ excludedFromRecap ? RECAP_INCLUDE_LABEL : RECAP_EXCLUDE_LABEL }}
+        </button>
+      </div>
       <form class="stack" novalidate @submit.prevent="save">
         <label class="field">Название<input v-model="name" /></label>
         <label class="field">Описание<textarea v-model="description" rows="2" /></label>
@@ -1155,6 +1203,51 @@ async function exclude(team: { teamId: string; teamName?: string }) {
 .ttabs .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 h2 { font-size: 1.2rem; margin-bottom: 0.45rem; }
 .head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.recap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 0.85rem;
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-hover);
+  box-sizing: border-box;
+}
+.recap-bar.off {
+  border-color: rgba(201, 138, 27, 0.35);
+  background: var(--status-warn-soft);
+}
+.recap-copy { min-width: 0; flex: 1 1 12rem; }
+.recap-note { margin: 0; overflow-wrap: break-word; }
+.recap-badge {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--status-warn-ink);
+  background: #fff8e8;
+  border: 1px solid rgba(201, 138, 27, 0.35);
+  overflow-wrap: break-word;
+}
+.recap-bar .btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .recap-bar { flex-direction: column; align-items: stretch; }
+  .recap-bar .btn { width: 100%; }
+}
 .row {
   display: flex;
   justify-content: space-between;

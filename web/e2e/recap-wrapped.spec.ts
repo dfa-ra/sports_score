@@ -6,16 +6,27 @@ const recap = {
   summary: { matchesPlayed: 48, goals: 186, goalsPerMatch: 3.9, teams: 16, players: 142, tournamentsCount: 3 },
   attack: {
     topScorers: [
-      { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18 },
-      { playerName: 'Орлов Илья', teamName: 'Кронверк', goals: 14 },
-      { playerName: 'Волков Артём', teamName: 'Невский', goals: 11 },
+      { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 12 },
+      { playerName: 'Орлов Илья', teamName: 'Кронверк', goals: 14, appearances: 11 },
+      { playerName: 'Волков Артём', teamName: 'Невский', goals: 11, appearances: 12 },
     ],
     topAssister: { playerName: 'Петров Никита', teamName: 'Физтех', assists: 12 },
+    topGoalContributions: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, assists: 6, total: 24 },
     topDuo: { scorerName: 'Смирнов Иван', assisterName: 'Петров Никита', teamName: 'Физтех', goalsTogether: 9 },
   },
   goalRecords: {
-    fastestGoal: { playerName: 'Волков Максим', gameTimeSeconds: 54 },
-    latestGoal: { playerName: 'Орлов Илья', gameTimeSeconds: 1980 },
+    fastestGoal: {
+      playerName: 'Волков Максим',
+      gameTimeSeconds: 54,
+      homeTeamName: 'Невский',
+      awayTeamName: 'Восток',
+    },
+    latestGoal: {
+      playerName: 'Орлов Илья',
+      gameTimeSeconds: 1980,
+      homeTeamName: 'Кронверк',
+      awayTeamName: 'Физтех',
+    },
     bestSingleMatchPerformance: { playerName: 'Смирнов Иван', goals: 4 },
   },
   goalsByTime: {
@@ -34,6 +45,7 @@ const recap = {
     secondHalfGoals: 116,
     firstHalfShare: 37.6,
     secondHalfShare: 62.4,
+    lastTwoMinutesGoals: 68,
   },
   teamRecords: {
     bestAttack: { teamName: 'Физтех', goals: 54 },
@@ -41,12 +53,41 @@ const recap = {
     longestWinStreak: { teamName: 'Невский', streak: 6 },
   },
   matchRecords: {
-    highestScoringMatch: { homeTeamName: 'Физтех', awayTeamName: 'Невский', homeScore: 7, awayScore: 5 },
-    biggestWin: { homeTeamName: 'Физтех', awayTeamName: 'Восток', homeScore: 8, awayScore: 1, winnerTeamName: 'Физтех' },
-    biggestComeback: { teamName: 'Кронверк', deficit: 2 },
+    highestScoringMatch: {
+      matchId: 'high-1',
+      homeTeamName: 'Физтех',
+      awayTeamName: 'Невский',
+      homeScore: 7,
+      awayScore: 5,
+    },
+    biggestWin: {
+      matchId: 'win-1',
+      homeTeamName: 'Конькобежец',
+      awayTeamName: 'FC JERSEY CITY',
+      homeScore: 15,
+      awayScore: 0,
+      winnerTeamName: 'Конькобежец',
+    },
+    biggestComeback: {
+      matchId: 'come-1',
+      homeTeamName: '617 gang',
+      awayTeamName: 'INTER',
+      homeScore: 6,
+      awayScore: 6,
+      teamName: 'Кронверк',
+      deficit: 2,
+    },
+    mostCommonScore: { score: '4:2', count: 7 },
   },
   goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Соколов Павел', cleanSheets: 7 } },
   discipline: { totalYellowCards: 41, totalRedCards: 4 },
+  funStats: {
+    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 14, goalsPerMatch: 1.5 },
+    hatTricks: { total: 6, leader: { playerName: 'Смирнов Иван', teamName: 'Физтех', count: 3 } },
+    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 18 },
+    fairPlayTeam: { teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 },
+    hottestDay: { date: '2026-11-15', goals: 56, matches: 4 },
+  },
   personal: null,
 }
 
@@ -82,6 +123,32 @@ async function mockApi(page: Page) {
     }
     return json(route, {})
   })
+}
+
+async function boxesFit(page: Page, selector: string) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => ({
+    name: el.className,
+    y: el.scrollHeight - el.clientHeight,
+    x: el.scrollWidth - el.clientWidth,
+  })))
+  for (const row of rows) {
+    expect(row.y, row.name).toBeLessThanOrEqual(1)
+    expect(row.x, row.name).toBeLessThanOrEqual(1)
+  }
+}
+
+async function childFits(page: Page, parent: string, child: string) {
+  const ok = await page.locator(parent).evaluate((el, sel) => {
+    const node = el.querySelector(sel)
+    if (!node) return false
+    const outer = el.getBoundingClientRect()
+    const inner = node.getBoundingClientRect()
+    return inner.top >= outer.top - 0.5
+      && inner.bottom <= outer.bottom + 0.5
+      && inner.left >= outer.left - 0.5
+      && inner.right <= outer.right + 0.5
+  }, child)
+  expect(ok).toBeTruthy()
 }
 
 async function noPageScroll(page: Page) {
@@ -120,8 +187,7 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
   await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
   const card = page.locator('.recap .card')
   const box = await card.boundingBox()
-  expect(box?.width).toBeLessThanOrEqual(960)
-  expect(box?.width).toBeGreaterThan(800)
+  expect(box?.width).toBe(960)
   expect(box?.height).toBe(500)
   const bodyStyle = await page.locator('.body').evaluate((el) => {
     const style = getComputedStyle(el)
@@ -139,7 +205,14 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
   mkdirSync('/opt/cursor/artifacts', { recursive: true })
   await page.screenshot({ path: '/opt/cursor/artifacts/recap_wrapped_1440.png', fullPage: true })
   const heights = [box?.height]
-  const titles = ['Герои атаки', 'Когда летят голы', 'Команды и «Стена»', 'Матчи и эмоции', 'С наступающим 2027!']
+  const titles = [
+    'Герои атаки 2026',
+    'Когда летят голы',
+    'Команды и «Стена»',
+    'Матчи и эмоции 2026',
+    'Валидол и характер 2026',
+    'УДАЧИ В 2027 ГОДУ!',
+  ]
   for (const [i, title] of titles.entries()) {
     await page.locator('.side.next').click()
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
@@ -155,6 +228,33 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       })
       expect(attack.display).toBe('flex')
       expect(attack.justify).toBe('space-between')
+    }
+    if (title === 'Валидол и характер 2026') {
+      const bento = page.locator('.bento')
+      const columns = await bento.evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+      expect(columns.split(' ').length).toBe(2)
+      await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
+      await expect(page.locator('.hero-num')).toHaveText('68')
+      await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
+      await expect(page.getByText('🎯 Хет-трики года')).toBeVisible()
+      await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+      await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+      await expect(page.getByText('📅 Самый горячий игровой день')).toBeVisible()
+      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('56')
+      await expect(page.locator('.bento-tile.hot-bar')).toContainText('15 ноя')
+      await expect(page.locator('.bento-tile.sniper')).toContainText('14 игр')
+      await expect(page.getByText('📅 Самый горячий день')).toHaveCount(0)
+      await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+      await expect(page.locator('.bento-tile.fairPlay .player-avatar')).toHaveCount(0)
+      await boxesFit(page, '.body.character, .bento-tile')
+      await childFits(page, '.bento-tile.hot-bar', '.bento-num')
+      await childFits(page, '.bento-tile.sniper', '.bento-who span')
+      const rows = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateRows)
+      expect(rows.split(' ').length).toBe(3)
+    }
+    if (title === 'УДАЧИ В 2027 ГОДУ!') {
+      await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
+      await expect(page.getByText('Суммарно по всем турнирам второй половины 2026 года')).toBeVisible()
     }
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_1440_s${i + 2}.png`, fullPage: true })
   }
@@ -278,10 +378,119 @@ test('mobile recap taps the right side for the next slide and the left side to g
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/recap/2026')
   await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+  await expect(page.getByText('Суммарно по всем турнирам второй половины 2026 года')).toBeVisible()
   await page.mouse.click(350, 400)
-  await expect(page.getByRole('heading', { name: 'Герои атаки' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Герои атаки 2026' })).toBeVisible()
+  await expect(page.locator('.step.gold')).toContainText('★ #1')
   await page.mouse.click(25, 400)
   await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+})
+
+test('mobile 320 and 375 have no horizontal scroll and tap through all seven slides', async ({ page }) => {
+  await mockApi(page)
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 })
+    await page.goto('/recap/2026')
+    await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+    await noPageScroll(page)
+    const titles = [
+      'Герои атаки 2026',
+      'Когда летят голы',
+      'Команды и «Стена»',
+      'Матчи и эмоции 2026',
+      'Валидол и характер 2026',
+      'УДАЧИ В 2027 ГОДУ!',
+    ]
+    for (const title of titles) {
+      await page.mouse.click(width - 20, 400)
+      await expect(page.getByRole('heading', { name: title })).toBeVisible()
+      await noPageScroll(page)
+      if (title === 'Валидол и характер 2026') {
+        await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
+        await expect(page.locator('.bento-right')).toHaveCSS('grid-template-columns', /.+ .+/)
+        await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+        const stack = await page.locator('.bento-tile.sniper .bento-row').evaluate((el) => getComputedStyle(el).flexDirection)
+        expect(stack).toBe('column')
+        const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
+        expect(size).toBe('52px')
+        await noPageScroll(page)
+        await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_s6_${width}.png`, fullPage: true })
+      }
+    }
+    await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'На главную' })).toBeVisible()
+    await page.getByRole('button', { name: 'Скопировать ссылку' }).click()
+    await expect(page.getByRole('heading', { name: 'УДАЧИ В 2027 ГОДУ!' })).toBeVisible()
+    await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
+    await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_v3_${width}.png`, fullPage: true })
+  }
+})
+
+test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 right grid', async ({ page }) => {
+  const onDev = {
+    ...recap,
+    goalsByTime: { ...recap.goalsByTime, lastTwoMinutesGoals: 0 },
+  }
+  await page.addInitScript(() => localStorage.setItem('ny2027_splash_seen', '1'))
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/recap/2026')) return json(route, onDev)
+    return json(route, {})
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/recap/2026')
+  for (let i = 0; i < 5; i += 1) await page.locator('.side.next').click()
+  await expect(page.getByRole('heading', { name: 'Валидол и характер 2026' })).toBeVisible()
+  await expect(page.getByText('📅 Самый горячий день')).toBeVisible()
+  await expect(page.locator('.hero-num')).toHaveText('56')
+  await expect(page.getByText('🔥 Концовка · последние 2 мин')).toHaveCount(0)
+  await expect(page.getByText('📅 Самый горячий игровой день')).toHaveCount(0)
+  await expect(page.locator('.bento-cards .bento-tile')).toHaveCount(4)
+  await expect(page.locator('.bento-tile.wide')).toHaveCount(0)
+  await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+  await boxesFit(page, '.body.character, .bento-tile')
+  await noPageScroll(page)
+})
+
+test('the same biggest win and highest scoring match collapse into one board', async ({ page }) => {
+  const merged = {
+    ...recap,
+    matchRecords: {
+      highestScoringMatch: {
+        matchId: 'same-1',
+        homeTeamName: 'Конькобежец',
+        awayTeamName: 'FC JERSEY CITY',
+        homeScore: 15,
+        awayScore: 0,
+      },
+      biggestWin: {
+        matchId: 'same-1',
+        homeTeamName: 'Конькобежец',
+        awayTeamName: 'FC JERSEY CITY',
+        homeScore: 15,
+        awayScore: 0,
+        winnerTeamName: 'Конькобежец',
+      },
+      biggestComeback: recap.matchRecords.biggestComeback,
+      mostCommonScore: recap.matchRecords.mostCommonScore,
+    },
+  }
+  await page.addInitScript(() => localStorage.setItem('ny2027_splash_seen', '1'))
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/recap/2026')) return json(route, merged)
+    return json(route, {})
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/recap/2026')
+  for (let i = 0; i < 4; i += 1) await page.locator('.side.next').click()
+  await expect(page.getByRole('heading', { name: 'Матчи и эмоции 2026' })).toBeVisible()
+  await expect(page.getByText('Крупнейшая победа · Самый результативный')).toBeVisible()
+  await expect(page.getByText('⚡ Самый результативный')).toHaveCount(0)
+  await expect(page.locator('.match-sides').first()).toContainText('Конькобежец')
+  await expect(page.locator('.match-sides').first()).toContainText('15 : 0')
+  await expect(page.locator('.match-sides').first()).toContainText('FC JERSEY CITY')
+  await expect(page.getByText('4 : 2 · 7 раз')).toBeVisible()
 })
 
 test('home page below the navy header stays light so section titles read', async ({ page }) => {
