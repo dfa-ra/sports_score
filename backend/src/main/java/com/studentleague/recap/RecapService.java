@@ -92,6 +92,7 @@ public class RecapService {
                 published.matchRecords(),
                 published.goalkeepersAndSaves(),
                 published.discipline(),
+                published.funStats(),
                 personal
         );
     }
@@ -111,7 +112,8 @@ public class RecapService {
                 corpus.eventsByMatch,
                 corpus.lineupsByMatch,
                 corpus.profiles,
-                corpus.teams
+                corpus.teams,
+                corpus.avatars
         );
     }
 

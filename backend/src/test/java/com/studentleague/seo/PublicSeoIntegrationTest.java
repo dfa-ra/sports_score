@@ -86,6 +86,19 @@ class PublicSeoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void recapPreviewUsesHttpsWhenForwardedProtoIsHttps() throws Exception {
+        mockMvc.perform(get("/api/v1/link-preview").param("path", "/recap/2026")
+                        .header("Host", "itmoliga.ru")
+                        .header("X-Forwarded-Proto", "https")
+                        .header("X-Forwarded-Host", "itmoliga.ru"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("<link rel=\"canonical\" href=\"https://itmoliga.ru/recap/2026\">")))
+                .andExpect(content().string(containsString("<meta property=\"og:url\" content=\"https://itmoliga.ru/recap/2026\">")))
+                .andExpect(content().string(containsString(
+                        "<meta property=\"og:image\" content=\"https://itmoliga.ru/brand/logo-mark.png\">")));
+    }
+
+    @Test
     void descriptionsLeadWithTheLeagueAndTitlesStayNominative() throws Exception {
         mockMvc.perform(get("/api/v1/link-preview").param("path", "/")
                         .header("Host", "itmoliga.ru").header("X-Forwarded-Proto", "https"))

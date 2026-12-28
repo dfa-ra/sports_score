@@ -29,6 +29,6 @@ class RecapCacheTest {
     }
 
     private static RecapResponse empty() {
-        return new RecapResponse(2026, null, null, null, null, null, null, null, null, null);
+        return new RecapResponse(2026, null, null, null, null, null, null, null, null, null, null);
     }
 }

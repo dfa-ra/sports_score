@@ -1,5 +1,6 @@
 package com.studentleague.seo;
 
+import com.studentleague.config.AppProperties;
 import com.studentleague.matches.domain.MatchStatus;
 import com.studentleague.matches.entity.Match;
 import com.studentleague.matches.repository.MatchRepository;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
@@ -43,19 +45,22 @@ public class PublicSeoController {
     private final TeamMemberRepository teamMemberRepository;
     private final MatchRepository matchRepository;
     private final PlayerProfileRepository playerProfileRepository;
+    private final String publicUrl;
 
     public PublicSeoController(
             TournamentRepository tournamentRepository,
             TeamRepository teamRepository,
             TeamMemberRepository teamMemberRepository,
             MatchRepository matchRepository,
-            PlayerProfileRepository playerProfileRepository
+            PlayerProfileRepository playerProfileRepository,
+            AppProperties appProperties
     ) {
         this.tournamentRepository = tournamentRepository;
         this.teamRepository = teamRepository;
         this.teamMemberRepository = teamMemberRepository;
         this.matchRepository = matchRepository;
         this.playerProfileRepository = playerProfileRepository;
+        this.publicUrl = appProperties == null ? null : appProperties.publicUrl();
     }
 
     @GetMapping(value = "/robots.txt", produces = "text/plain;charset=UTF-8")
@@ -359,28 +364,95 @@ public class PublicSeoController {
         return path;
     }
 
-    private static String origin(HttpServletRequest request) {
-        String proto = firstHeader(request.getHeader("X-Forwarded-Proto"), request.getScheme());
-        String host = firstHeader(request.getHeader("X-Forwarded-Host"), request.getHeader("Host"));
-        proto = proto.split(",")[0].trim().toLowerCase(Locale.ROOT);
-        host = host.split(",")[0].trim();
-        if (!"https".equals(proto) && !"http".equals(proto)) {
-            proto = "https";
-        }
-        if (!HOST.matcher(host).matches()) {
-            return "https://itmoliga.ru";
-        }
-        return proto + "://" + host;
+    private String origin(HttpServletRequest request) {
+        return origin(request, publicUrl);
     }
 
-    private static String firstHeader(String preferred, String fallback) {
-        if (preferred != null && !preferred.isBlank()) {
-            return preferred;
+    static String origin(HttpServletRequest request, String publicUrl) {
+        URI configured = configuredOrigin(publicUrl);
+        String host = firstHop(request.getHeader("X-Forwarded-Host"), request.getHeader("Host"));
+        if (host == null && configured != null) {
+            host = hostPort(configured);
         }
-        if (fallback != null && !fallback.isBlank()) {
-            return fallback;
+        if (host == null) {
+            host = "itmoliga.ru";
         }
-        return "itmoliga.ru";
+        if (!HOST.matcher(host).matches()) {
+            if (configured != null && configured.getHost() != null && HOST.matcher(hostPort(configured)).matches()) {
+                return configured.getScheme().toLowerCase(Locale.ROOT) + "://" + hostPort(configured);
+            }
+            return "https://itmoliga.ru";
+        }
+        return scheme(request, configured, host) + "://" + host;
+    }
+
+    private static String scheme(HttpServletRequest request, URI configured, String host) {
+        String forwarded = firstHop(request.getHeader("X-Forwarded-Proto"), null);
+        if (forwarded != null) {
+            forwarded = forwarded.toLowerCase(Locale.ROOT);
+        }
+        if ("https".equals(forwarded)) {
+            return "https";
+        }
+        if (configured != null && "https".equalsIgnoreCase(configured.getScheme())) {
+            return "https";
+        }
+        if (publicLeagueHost(host)) {
+            return "https";
+        }
+        if ("http".equals(forwarded)) {
+            return "http";
+        }
+        String requestScheme = request.getScheme() == null ? "" : request.getScheme().trim().toLowerCase(Locale.ROOT);
+        if ("https".equals(requestScheme) || "http".equals(requestScheme)) {
+            return requestScheme;
+        }
+        return "https";
+    }
+
+    private static boolean publicLeagueHost(String host) {
+        String name = host.toLowerCase(Locale.ROOT);
+        int colon = name.indexOf(':');
+        if (colon >= 0) {
+            name = name.substring(0, colon);
+        }
+        return "itmoliga.ru".equals(name) || name.endsWith(".itmoliga.ru");
+    }
+
+    private static URI configuredOrigin(String publicUrl) {
+        if (publicUrl == null || publicUrl.isBlank()) {
+            return null;
+        }
+        try {
+            URI uri = URI.create(publicUrl.trim());
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null) {
+                return null;
+            }
+            if (scheme == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
+                return null;
+            }
+            return uri;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static String hostPort(URI uri) {
+        String host = uri.getHost();
+        int port = uri.getPort();
+        if (port > 0 && port != 80 && port != 443) {
+            return host + ":" + port;
+        }
+        return host;
+    }
+
+    private static String firstHop(String preferred, String fallback) {
+        String value = preferred != null && !preferred.isBlank() ? preferred : fallback;
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.split(",")[0].trim();
     }
 
     private static String esc(String value) {
