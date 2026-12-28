@@ -685,15 +685,13 @@ onUnmounted(() => {
 }
 .container { width: min(1120px, calc(100% - 2rem)); margin: 0 auto; min-width: 0; }
 .band {
-  background:
-    radial-gradient(900px 260px at 92% 0%, rgba(76, 180, 229, 0.22), transparent 70%),
-    var(--navy);
+  background: transparent;
   padding-top: 0.9rem;
   padding-bottom: 1.5rem;
 }
 .band.snow {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   background: transparent;
 }
 .snow-dust {

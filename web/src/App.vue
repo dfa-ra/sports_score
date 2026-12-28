@@ -39,7 +39,6 @@ const recapOverSite = computed(() => recapPage.value && livePath.value !== '')
 const splashOpen = ref(false)
 const startedPath = typeof window === 'undefined' ? '' : window.location.pathname
 const shownPath = computed(() => (recapOverSite.value ? livePath.value : route.path))
-const nyHome = computed(() => nyActive.value && shownPath.value === '/')
 
 const commonLinks = [
   { to: '/', label: 'Главная' },
@@ -149,7 +148,7 @@ const stickyChrome = computed(() => {
 </script>
 
 <template>
-  <div class="shell" :data-mood="mood" :class="{ recap: recapPage && !recapOverSite, 'ny-home': nyHome }">
+  <div class="shell" :data-mood="mood" :class="{ recap: recapPage && !recapOverSite }">
     <NewYearSplash v-if="splashOpen" @close="closeSplash" />
     <header v-if="!recapPage || recapOverSite" class="chrome" :class="{ pin: stickyChrome, 'q2-pin': q2Chrome }">
       <div class="nav-bar">
@@ -263,13 +262,9 @@ const stickyChrome = computed(() => {
 <style scoped>
 .shell { min-height: 100vh; min-width: 0; display: grid; grid-template-rows: auto auto 1fr auto; }
 .shell.recap { grid-template-rows: 1fr; background: #04153d; }
-.shell.ny-home {
-  background: linear-gradient(180deg, #001c52 0%, #002366 55%, #052c7a 100%);
-}
-.shell.ny-home .chrome { background: transparent; }
 .recap-bleed { min-width: 0; }
 .shell > * { min-width: 0; }
-.chrome { background: var(--navy); color: #fff; }
+.chrome { background: var(--navy); color: #fff; border-bottom: 0; }
 .chrome.pin {
   position: sticky;
   top: 0;

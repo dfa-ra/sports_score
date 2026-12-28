@@ -76,12 +76,13 @@ onUnmounted(() => {
 <template>
   <div ref="root" class="garland" :class="{ inline }" aria-hidden="true">
     <svg class="wire" :viewBox="`0 0 ${width} 32`">
-      <path :d="wirePath" />
+      <path class="cord-shadow" :d="wirePath" />
+      <path class="cord" :d="wirePath" />
       <g v-for="bulb in bulbs" :key="bulb.i" class="lamp" :style="{
         animationDelay: `${(bulb.i % 7) * 0.28}s`,
         animationDuration: `${2.5 + (bulb.i % 4) * 0.5}s`,
       }">
-        <circle :cx="bulb.xm" :cy="bulb.bulbCy" r="10.5" :fill="bulb.color" opacity="0.28" />
+        <circle :cx="bulb.xm" :cy="bulb.bulbCy" r="10.5" :fill="bulb.color" opacity="0.22" />
         <rect
           :x="bulb.xm - 2.1"
           :y="bulb.wireY - 0.8"
@@ -89,10 +90,18 @@ onUnmounted(() => {
           height="3.6"
           rx="1"
           fill="#233d72"
-          stroke="rgba(255,255,255,0.22)"
+          stroke="rgba(255,255,255,0.35)"
           stroke-width="0.5"
         />
-        <circle :cx="bulb.xm" :cy="bulb.bulbCy" r="4.2" :fill="bulb.color" />
+        <circle
+          class="glass-bulb"
+          :cx="bulb.xm"
+          :cy="bulb.bulbCy"
+          r="4.2"
+          :fill="bulb.color"
+          stroke="rgba(0,32,91,0.28)"
+          stroke-width="0.55"
+        />
         <circle :cx="bulb.xm - 1.3" :cy="bulb.bulbCy - 1.3" r="1.4" fill="#ffffff" opacity="0.9" />
       </g>
     </svg>
@@ -120,9 +129,19 @@ onUnmounted(() => {
 }
 .wire path {
   fill: none;
-  stroke: rgba(232, 246, 255, 0.5);
-  stroke-width: 1.4;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cord-shadow {
+  stroke: rgba(0, 32, 91, 0.38);
+  stroke-width: 2.6;
+}
+.cord {
+  stroke: #e8f6ff;
+  stroke-width: 1.35;
+}
+.glass-bulb {
+  filter: drop-shadow(0 1px 1.6px rgba(0, 32, 91, 0.35));
 }
 .lamp {
   animation-name: blink;

@@ -75,7 +75,16 @@ async function mockApi(page: Page) {
         live: [],
         upcoming: [],
         recent: [],
-        tournaments: [],
+        tournaments: [{
+          id: 'cup-a',
+          name: 'Зимний кубок',
+          shortName: 'Зимний',
+          status: 'ACTIVE',
+          seasonLabel: 'Сезон 2026',
+          formatTitle: 'Кубок',
+          teamsCount: 8,
+          stageLabel: 'Группы',
+        }],
         scorersByTournament: [],
         summary: recap.summary,
       })
@@ -151,4 +160,47 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
   await expect(page.locator('.garland svg')).not.toHaveAttribute('preserveAspectRatio', 'none')
   mkdirSync('/opt/cursor/artifacts', { recursive: true })
   await page.screenshot({ path: '/opt/cursor/artifacts/ny_home_garland_375.png', fullPage: false })
+})
+
+test('mobile recap taps the right side for the next slide and the left side to go back', async ({ page }) => {
+  await mockApi(page)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/recap/2026')
+  await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+  await page.mouse.click(350, 400)
+  await expect(page.getByRole('heading', { name: 'Герои атаки' })).toBeVisible()
+  await page.mouse.click(25, 400)
+  await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+})
+
+test('home page below the navy header stays light so section titles read', async ({ page }) => {
+  await mockApi(page)
+  mkdirSync('/opt/cursor/artifacts', { recursive: true })
+  for (const size of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Идут сейчас' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Матчи' })).toBeVisible()
+    const colors = await page.evaluate(() => {
+      const pageBg = getComputedStyle(document.body).backgroundColor
+      const header = document.querySelector('header.chrome')
+      const running = document.querySelector('.running-block h2')
+      const matches = document.querySelector('.matches-block h2')
+      const band = document.querySelector('.home-v2 .band')
+      return {
+        pageBg,
+        headerBg: header ? getComputedStyle(header).backgroundColor : '',
+        runningColor: running ? getComputedStyle(running).color : '',
+        matchesColor: matches ? getComputedStyle(matches).color : '',
+        bandBg: band ? getComputedStyle(band).backgroundColor : '',
+      }
+    })
+    expect(colors.headerBg).toBe('rgb(0, 32, 91)')
+    expect(colors.bandBg === 'rgba(0, 0, 0, 0)' || colors.bandBg === 'transparent').toBeTruthy()
+    const runningRgb = colors.runningColor.match(/\d+/g)?.map(Number) || []
+    expect((runningRgb[0] || 0) + (runningRgb[1] || 0) + (runningRgb[2] || 0)).toBeLessThan(180)
+    const pageRgb = colors.pageBg.match(/\d+/g)?.map(Number) || []
+    expect((pageRgb[0] || 0) + (pageRgb[1] || 0) + (pageRgb[2] || 0)).toBeGreaterThan(500)
+    await page.screenshot({ path: `/opt/cursor/artifacts/ny_home_light_${size.width}.png`, fullPage: true })
+  }
 })

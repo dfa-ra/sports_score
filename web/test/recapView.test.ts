@@ -17,13 +17,17 @@ test('garland hangs bulbs on the quadratic wire without stretching the viewBox',
   assert.match(garland, /prefers-reduced-motion: reduce/)
 })
 
-test('home hero recap pill uses the gold accent and seamless NY band', () => {
+test('home keeps a navy navbar, a light page and a gold recap pill', () => {
   assert.match(home, /✦ Итоги года 2026 →/)
   assert.match(home, /background: rgba\(255, 209, 102, 0\.16\)/)
   assert.match(home, /border: 1px solid rgba\(255, 209, 102, 0\.44\)/)
   assert.match(home, /color: #ffe599/)
+  assert.match(home, /\.band \{[\s\S]*background: transparent/)
   assert.match(home, /\.band\.snow \{[\s\S]*background: transparent/)
-  assert.match(app, /linear-gradient\(180deg, #001c52 0%, #002366 55%, #052c7a 100%\)/)
+  assert.match(app, /\.chrome \{ background: var\(--navy\); color: #fff; border-bottom: 0; \}/)
+  assert.doesNotMatch(app, /ny-home/)
+  assert.doesNotMatch(app, /#001c52/)
+  assert.match(recap, /closest\('button, a, \[role="button"\]'\)/)
 })
 
 test('desktop recap is a 900px modal, not a 390 phone card', () => {

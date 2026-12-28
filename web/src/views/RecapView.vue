@@ -121,12 +121,17 @@ function onTap(event: MouseEvent) {
   else next()
 }
 
+function onCardClick(event: MouseEvent) {
+  const hit = event.target as HTMLElement | null
+  if (hit?.closest('button, a, [role="button"]')) return
+  if (wide.value) return
+  onTap(event)
+}
+
 function onStageClick(event: MouseEvent) {
   if (wide.value) {
     if (event.target === event.currentTarget) close()
-    return
   }
-  onTap(event)
 }
 
 function onTouchStart(event: TouchEvent) {
@@ -216,7 +221,7 @@ onUnmounted(() => {
       @touchend.passive="onTouchEnd"
     >
       <button class="side prev" type="button" aria-label="Назад" @click.stop="prev">‹</button>
-      <article class="card" :class="bgClass" @click.stop>
+      <article class="card" :class="bgClass" @click.stop="onCardClick">
         <div class="top">
           <div class="progress" aria-hidden="true">
             <i v-for="(item, slideIndex) in slides" :key="item.id" :class="{ on: slideIndex <= index }" />
