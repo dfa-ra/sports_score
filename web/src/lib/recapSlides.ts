@@ -243,5 +243,14 @@ export function recapSlides(payload: RecapPayload | null | undefined): RecapSlid
 
 export function gameMinute(seconds?: number | null): string {
   if (seconds == null || seconds <= 0) return ''
-  return `${Math.floor(seconds / 60)}'`
+  const whole = Math.floor(seconds)
+  const minutes = Math.floor(whole / 60)
+  const rest = whole % 60
+  return `${minutes}:${String(rest).padStart(2, '0')}`
+}
+
+/** Genitive after «с»: 1 мяча, 2 мячей, 11 мячей, 21 мяча. */
+export function comebackBallWord(deficit?: number | null): string {
+  const n = Math.abs(Math.trunc(deficit || 0))
+  return n % 10 === 1 && n % 100 !== 11 ? 'мяча' : 'мячей'
 }

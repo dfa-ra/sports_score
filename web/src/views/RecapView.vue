@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import api from '../api/client'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
 import { newYearCopy } from '../lib/newYear'
-import { gameMinute, recapIsEmpty, recapSlides, type RecapPayload, type RecapSlide } from '../lib/recapSlides'
+import { comebackBallWord, gameMinute, recapIsEmpty, recapSlides, type RecapPayload, type RecapSlide } from '../lib/recapSlides'
+import { copyText } from '../lib/useCopy'
 
 const router = useRouter()
 const loading = ref(true)
@@ -98,16 +99,12 @@ function onKey(event: KeyboardEvent) {
 }
 
 async function copyLink() {
-  try {
-    await navigator.clipboard.writeText(`${window.location.origin}/recap/2026`)
-    toast.value = 'Ссылка скопирована'
-    window.clearTimeout(toastTimer)
-    toastTimer = window.setTimeout(() => {
-      toast.value = ''
-    }, 1800)
-  } catch {
-    toast.value = 'Не удалось скопировать ссылку'
-  }
+  const ok = await copyText(`${window.location.origin}/recap/2026`)
+  toast.value = ok ? 'Ссылка скопирована' : 'Не удалось скопировать ссылку'
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    toast.value = ''
+  }, 1800)
 }
 
 function score(home?: number | null, away?: number | null) {
@@ -142,15 +139,19 @@ onUnmounted(() => {
     <div v-else-if="failed" class="stage">
       <div class="card state">
         <p>Не удалось загрузить итоги года</p>
-        <button class="primary" type="button" @click="load">Повторить</button>
-        <button class="secondary" type="button" @click="goHome">На главную</button>
+        <div class="state-actions">
+          <button class="primary" type="button" @click="load">Повторить</button>
+          <button class="secondary" type="button" @click="goHome">На главную</button>
+        </div>
       </div>
     </div>
 
     <div v-else-if="empty" class="stage">
       <div class="card state">
         <p>До встречи на паркете в новом сезоне!</p>
-        <button class="primary" type="button" @click="goHome">На главную</button>
+        <div class="state-actions">
+          <button class="primary" type="button" @click="goHome">На главную</button>
+        </div>
       </div>
     </div>
 
@@ -291,7 +292,7 @@ onUnmounted(() => {
           </p>
           <p v-if="payload?.matchRecords?.biggestComeback" class="line">
             Камбэк: <b>{{ payload.matchRecords.biggestComeback.teamName }}</b>
-            · с {{ payload.matchRecords.biggestComeback.deficit }} мячей
+            · с {{ payload.matchRecords.biggestComeback.deficit }} {{ comebackBallWord(payload.matchRecords.biggestComeback.deficit) }}
           </p>
         </div>
 
@@ -514,8 +515,32 @@ h1 {
 }
 .primary { border: 0; background: #52c4f7; color: #00205b; }
 .secondary { border: 1px solid rgba(174, 228, 255, 0.4); background: transparent; color: #e8f6ff; }
-.state { place-items: center; align-content: center; padding: 24px; text-align: center; gap: 8px; }
-.state p { margin: 0 0 8px; font-size: 1.15rem; }
+.card.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  gap: 18px;
+}
+.state p {
+  margin: 0;
+  max-width: 18rem;
+  color: #fff;
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+.state-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(280px, 100%);
+}
+.state-actions .primary,
+.state-actions .secondary {
+  margin-top: 0;
+}
 .side {
   display: none;
 }

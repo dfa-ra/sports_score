@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { recapIsEmpty, recapSlides, type RecapPayload } from './recapSlides.ts'
+import { comebackBallWord, gameMinute, recapIsEmpty, recapSlides, type RecapPayload } from './recapSlides.ts'
 
 test('empty recap has no slides', () => {
   assert.equal(recapIsEmpty({ year: 2026, summary: null, attack: null }), true)
@@ -94,6 +94,23 @@ test('records slide keeps the match haul and leaves timed goals to the histogram
     recapSlides(withHaul).map((slide) => slide.id),
     ['summary', 'records', 'timing', 'final'],
   )
+})
+
+test('goal clock keeps seconds and never collapses a one-second goal to 0 minutes', () => {
+  assert.equal(gameMinute(1), '0:01')
+  assert.equal(gameMinute(59), '0:59')
+  assert.equal(gameMinute(1980), '33:00')
+  assert.equal(gameMinute(540), '9:00')
+  assert.equal(gameMinute(0), '')
+  assert.equal(gameMinute(null), '')
+})
+
+test('comeback deficit uses the genitive ball form', () => {
+  assert.equal(comebackBallWord(1), 'мяча')
+  assert.equal(comebackBallWord(21), 'мяча')
+  assert.equal(comebackBallWord(2), 'мячей')
+  assert.equal(comebackBallWord(11), 'мячей')
+  assert.equal(comebackBallWord(5), 'мячей')
 })
 
 test('personal slide appears only when the API sent a player block', () => {
