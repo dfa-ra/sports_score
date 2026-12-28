@@ -4,9 +4,30 @@ import { useRouter } from 'vue-router'
 import api from '../api/client'
 import NewYearGarland from '../components/NewYearGarland.vue'
 import PlayerAvatar from '../components/PlayerAvatar.vue'
-import { countLabel, goalsPerMatchLabel } from '../lib/homeOverview'
-import { newYearCopy } from '../lib/newYear'
-import { comebackBallWord, gameMinute, recapIsEmpty, recapSlides, type RecapPayload, type RecapSlide } from '../lib/recapSlides'
+import TeamCrest from '../components/TeamCrest.vue'
+import { countLabel } from '../lib/homeOverview'
+import {
+  RECAP_FINAL_THANKS,
+  RECAP_FINAL_TITLE,
+  RECAP_SCOPE_NOTE,
+  comebackBallWord,
+  gameMinute,
+  recapCommonScoreLine,
+  recapFairPlayLine,
+  recapFinite,
+  recapHasCharacter,
+  recapHotDay,
+  recapIsEmpty,
+  recapNameParts,
+  recapRateLabel,
+  recapSameMatch,
+  recapScore,
+  recapScorerMeta,
+  recapSlides,
+  recapTeamsLine,
+  type RecapPayload,
+  type RecapSlide,
+} from '../lib/recapSlides'
 import { copyText } from '../lib/useCopy'
 
 withDefaults(defineProps<{
@@ -32,7 +53,6 @@ let toastTimer = 0
 const slides = computed(() => recapSlides(payload.value))
 const slide = computed<RecapSlide | null>(() => slides.value[index.value] || null)
 const empty = computed(() => !loading.value && !failed.value && recapIsEmpty(payload.value))
-const yearTitle = computed(() => newYearCopy().greetingYear)
 const bgClass = computed(() => {
   const id = slide.value?.id
   if (id === 'summary') return 'bg1'
@@ -40,6 +60,7 @@ const bgClass = computed(() => {
   if (id === 'timing') return 'bg3'
   if (id === 'teams') return 'bg4'
   if (id === 'matches') return 'bg5'
+  if (id === 'character') return 'bg7'
   if (id === 'personal') return 'bg2'
   return 'bg6'
 })
@@ -48,35 +69,49 @@ const scorer1 = computed(() => scorers.value[0] || null)
 const scorer2 = computed(() => scorers.value[1] || null)
 const scorer3 = computed(() => scorers.value[2] || null)
 const buckets = computed(() => payload.value?.goalsByTime?.buckets || [])
-const timingPeak = computed(() => Math.max(0, ...buckets.value.map((bucket) => bucket.goals || 0)))
-const perMatch = computed(() => {
-  const value = payload.value?.summary?.goalsPerMatch
-  if (value == null) return ''
-  return goalsPerMatchLabel(Number(value))
-})
+const timingPeak = computed(() => Math.max(0, ...buckets.value.map((bucket) => recapFinite(bucket.goals) || 0)))
+const perMatch = computed(() => recapRateLabel(payload.value?.summary?.goalsPerMatch))
 const finalLine = computed(() => {
   const summary = payload.value?.summary
   if (!summary) return ''
   const parts: string[] = []
-  if (summary.matchesPlayed) parts.push(`${summary.matchesPlayed} ${countLabel(summary.matchesPlayed, 'матч', 'матча', 'матчей')}`)
-  if (summary.goals) parts.push(`${summary.goals} ${countLabel(summary.goals, 'гол', 'гола', 'голов')}`)
-  if (summary.teams) parts.push(`${summary.teams} ${countLabel(summary.teams, 'команда', 'команды', 'команд')}`)
+  const matches = recapFinite(summary.matchesPlayed)
+  const goals = recapFinite(summary.goals)
+  const teams = recapFinite(summary.teams)
+  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
+  if (goals != null) parts.push(`${goals} ${countLabel(goals, 'гол', 'гола', 'голов')}`)
+  if (teams != null) parts.push(`${teams} ${countLabel(teams, 'команда', 'команды', 'команд')}`)
   return parts.join(' · ')
 })
+const mergedWin = computed(() => recapSameMatch(
+  payload.value?.matchRecords?.biggestWin,
+  payload.value?.matchRecords?.highestScoringMatch,
+))
+const commonScore = computed(() => recapCommonScoreLine(payload.value?.matchRecords?.mostCommonScore))
+const goldSize = computed(() => (wide.value ? 88 : 64))
+const sideSize = computed(() => (wide.value ? 72 : 52))
+const chipSize = computed(() => (wide.value ? 40 : 32))
+const showCharacter = computed(() => recapHasCharacter(payload.value))
 
 function barHeight(goals?: number | null) {
-  if (!goals || timingPeak.value <= 0) return '0px'
-  return `${Math.max(10, Math.round((goals / timingPeak.value) * 100))}px`
+  const n = recapFinite(goals)
+  if (!n || timingPeak.value <= 0) return '0px'
+  return `${Math.max(10, Math.round((n / timingPeak.value) * 100))}px`
 }
 
 function peakBar(goals?: number | null) {
-  return timingPeak.value > 0 && (goals || 0) === timingPeak.value
+  const n = recapFinite(goals) || 0
+  return timingPeak.value > 0 && n === timingPeak.value
 }
 
 function bucketTick(bucket: { fromMinute?: number | null; toMinute?: number | null; label?: string | null }) {
   if (bucket.toMinute == null) return '40+'
   if (bucket.fromMinute == null) return bucket.label || ''
   return String(bucket.fromMinute)
+}
+
+function person(name?: string | null) {
+  return recapNameParts(name)
 }
 
 function syncWide() {
@@ -169,11 +204,6 @@ async function copyLink() {
   }, 1800)
 }
 
-function score(home?: number | null, away?: number | null) {
-  if (home == null || away == null) return ''
-  return `${home}:${away}`
-}
-
 onMounted(() => {
   document.documentElement.classList.add('recap-lock')
   wideMedia = window.matchMedia(wideQuery)
@@ -247,75 +277,152 @@ onUnmounted(() => {
           <div class="lead">
             <p class="kicker">Итоги 2026</p>
             <h1>Цифры года</h1>
-            <p v-if="payload?.summary?.goals" class="giant">{{ payload.summary.goals }}</p>
+            <p v-if="recapFinite(payload?.summary?.goals) != null" class="giant">{{ recapFinite(payload?.summary?.goals) }}</p>
             <p v-if="perMatch" class="sub">{{ perMatch }} голов за матч</p>
+            <p class="note">{{ RECAP_SCOPE_NOTE }}</p>
           </div>
           <div class="stack">
             <div class="tiles">
-              <div v-if="payload?.summary?.matchesPlayed" class="glass">
-                <b>{{ payload.summary.matchesPlayed }}</b>
+              <div v-if="recapFinite(payload?.summary?.matchesPlayed) != null" class="glass">
+                <b>{{ recapFinite(payload?.summary?.matchesPlayed) }}</b>
                 <span>матчи</span>
               </div>
-              <div v-if="payload?.summary?.players" class="glass">
-                <b>{{ payload.summary.players }}</b>
+              <div v-if="recapFinite(payload?.summary?.players) != null" class="glass">
+                <b>{{ recapFinite(payload?.summary?.players) }}</b>
                 <span>игроки</span>
               </div>
-              <div v-if="payload?.summary?.teams" class="glass">
-                <b>{{ payload.summary.teams }}</b>
+              <div v-if="recapFinite(payload?.summary?.teams) != null" class="glass">
+                <b>{{ recapFinite(payload?.summary?.teams) }}</b>
                 <span>команды</span>
               </div>
-              <div v-if="payload?.summary?.tournamentsCount" class="glass">
-                <b>{{ payload.summary.tournamentsCount }}</b>
+              <div v-if="recapFinite(payload?.summary?.tournamentsCount) != null" class="glass">
+                <b>{{ recapFinite(payload?.summary?.tournamentsCount) }}</b>
                 <span>турниры</span>
               </div>
             </div>
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'attack'" :key="'attack'" class="body">
+        <div v-else-if="slide?.id === 'attack'" :key="'attack'" class="body attack">
           <p class="wm-num" aria-hidden="true">#1</p>
           <div class="lead">
             <p class="kicker">Атака</p>
-            <h1>Герои атаки</h1>
-            <div v-if="scorer1" class="glass gold hero-person">
-              <PlayerAvatar :src="scorer1.avatarUrl" :name="scorer1.playerName" :size="48" />
-              <div class="who">
-                <span class="rank">#1 бомбардир</span>
-                <b>{{ scorer1.playerName }}</b>
-                <span>{{ scorer1.teamName }}</span>
+            <h1>Герои атаки 2026</h1>
+            <div class="podium" :class="{ solo: !scorer2 && !scorer3 }">
+              <div v-if="scorer2" class="step silver">
+                <PlayerAvatar
+                  :src="scorer2.avatarUrl"
+                  :name="scorer2.playerName"
+                  :first-name="person(scorer2.playerName).firstName"
+                  :last-name="person(scorer2.playerName).lastName"
+                  :size="sideSize"
+                />
+                <span class="rank">#2</span>
+                <b>{{ scorer2.playerName }}</b>
+                <span v-if="scorer2.teamName">{{ scorer2.teamName }}</span>
+                <span v-if="recapScorerMeta(scorer2)" class="meta">{{ recapScorerMeta(scorer2) }}</span>
+                <strong v-if="recapFinite(scorer2.goals) != null" class="haul">{{ recapFinite(scorer2.goals) }}</strong>
+                <i class="riser" />
               </div>
-              <strong v-if="scorer1.goals" class="haul">{{ scorer1.goals }}</strong>
+              <div v-if="scorer1" class="step gold">
+                <PlayerAvatar
+                  :src="scorer1.avatarUrl"
+                  :name="scorer1.playerName"
+                  :first-name="person(scorer1.playerName).firstName"
+                  :last-name="person(scorer1.playerName).lastName"
+                  :size="goldSize"
+                />
+                <span class="rank">★ #1</span>
+                <b>{{ scorer1.playerName }}</b>
+                <span v-if="scorer1.teamName">{{ scorer1.teamName }}</span>
+                <span v-if="recapScorerMeta(scorer1)" class="meta">{{ recapScorerMeta(scorer1) }}</span>
+                <strong v-if="recapFinite(scorer1.goals) != null" class="haul">{{ recapFinite(scorer1.goals) }}</strong>
+                <i class="riser" />
+              </div>
+              <div v-if="scorer3" class="step bronze">
+                <PlayerAvatar
+                  :src="scorer3.avatarUrl"
+                  :name="scorer3.playerName"
+                  :first-name="person(scorer3.playerName).firstName"
+                  :last-name="person(scorer3.playerName).lastName"
+                  :size="sideSize"
+                />
+                <span class="rank">#3</span>
+                <b>{{ scorer3.playerName }}</b>
+                <span v-if="scorer3.teamName">{{ scorer3.teamName }}</span>
+                <span v-if="recapScorerMeta(scorer3)" class="meta">{{ recapScorerMeta(scorer3) }}</span>
+                <strong v-if="recapFinite(scorer3.goals) != null" class="haul">{{ recapFinite(scorer3.goals) }}</strong>
+                <i class="riser" />
+              </div>
             </div>
           </div>
           <div class="stack">
-            <div v-if="scorer2 || scorer3" class="row">
-              <div v-if="scorer2" class="glass compact">
-                <span>#2</span>
-                <b>{{ scorer2.playerName }}</b>
-                <em v-if="scorer2.goals">{{ scorer2.goals }}</em>
+            <div class="side-cards">
+              <div v-if="payload?.attack?.topGoalContributions" class="glass compact person-chip">
+                <PlayerAvatar
+                  :src="payload.attack.topGoalContributions.avatarUrl"
+                  :name="payload.attack.topGoalContributions.playerName"
+                  :first-name="person(payload.attack.topGoalContributions.playerName).firstName"
+                  :last-name="person(payload.attack.topGoalContributions.playerName).lastName"
+                  :size="chipSize"
+                />
+                <div class="who">
+                  <span>Гол + пас</span>
+                  <b>{{ payload.attack.topGoalContributions.playerName }}</b>
+                </div>
+                <em v-if="recapFinite(payload.attack.topGoalContributions.total) != null">{{ recapFinite(payload.attack.topGoalContributions.total) }}</em>
               </div>
-              <div v-if="scorer3" class="glass compact">
-                <span>#3</span>
-                <b>{{ scorer3.playerName }}</b>
-                <em v-if="scorer3.goals">{{ scorer3.goals }}</em>
+              <div v-if="payload?.attack?.topAssister" class="glass compact person-chip">
+                <PlayerAvatar
+                  :src="payload.attack.topAssister.avatarUrl"
+                  :name="payload.attack.topAssister.playerName"
+                  :first-name="person(payload.attack.topAssister.playerName).firstName"
+                  :last-name="person(payload.attack.topAssister.playerName).lastName"
+                  :size="chipSize"
+                />
+                <div class="who">
+                  <span>Ассистент года</span>
+                  <b>{{ payload.attack.topAssister.playerName }}</b>
+                </div>
+                <em v-if="recapFinite(payload.attack.topAssister.assists) != null">{{ recapFinite(payload.attack.topAssister.assists) }}</em>
               </div>
-            </div>
-            <div v-if="payload?.attack?.topAssister || payload?.goalRecords?.bestSingleMatchPerformance" class="row">
-              <div v-if="payload?.attack?.topAssister" class="glass compact">
-                <span>Ассистент года</span>
-                <b>{{ payload.attack.topAssister.playerName }}</b>
-                <em v-if="payload.attack.topAssister.assists">{{ payload.attack.topAssister.assists }}</em>
+              <div v-if="payload?.goalRecords?.bestSingleMatchPerformance" class="glass compact person-chip">
+                <PlayerAvatar
+                  :src="payload.goalRecords.bestSingleMatchPerformance.avatarUrl"
+                  :name="payload.goalRecords.bestSingleMatchPerformance.playerName"
+                  :first-name="person(payload.goalRecords.bestSingleMatchPerformance.playerName).firstName"
+                  :last-name="person(payload.goalRecords.bestSingleMatchPerformance.playerName).lastName"
+                  :size="chipSize"
+                />
+                <div class="who">
+                  <span>За 1 матч (рекорд)</span>
+                  <b>{{ payload.goalRecords.bestSingleMatchPerformance.playerName }}</b>
+                </div>
+                <em v-if="recapFinite(payload.goalRecords.bestSingleMatchPerformance.goals) != null">{{ recapFinite(payload.goalRecords.bestSingleMatchPerformance.goals) }}</em>
               </div>
-              <div v-if="payload?.goalRecords?.bestSingleMatchPerformance" class="glass compact">
-                <span>За 1 матч</span>
-                <b>{{ payload.goalRecords.bestSingleMatchPerformance.playerName }}</b>
-                <em v-if="payload.goalRecords.bestSingleMatchPerformance.goals">{{ payload.goalRecords.bestSingleMatchPerformance.goals }}</em>
+              <div v-if="payload?.attack?.topDuo" class="glass compact person-chip ice duo-chip">
+                <div class="duo">
+                  <PlayerAvatar
+                    :src="payload.attack.topDuo.scorerAvatarUrl"
+                    :name="payload.attack.topDuo.scorerName"
+                    :first-name="person(payload.attack.topDuo.scorerName).firstName"
+                    :last-name="person(payload.attack.topDuo.scorerName).lastName"
+                    :size="chipSize"
+                  />
+                  <PlayerAvatar
+                    :src="payload.attack.topDuo.assisterAvatarUrl"
+                    :name="payload.attack.topDuo.assisterName"
+                    :first-name="person(payload.attack.topDuo.assisterName).firstName"
+                    :last-name="person(payload.attack.topDuo.assisterName).lastName"
+                    :size="chipSize"
+                  />
+                </div>
+                <div class="who">
+                  <span>Связка года</span>
+                  <b>{{ payload.attack.topDuo.scorerName }} и {{ payload.attack.topDuo.assisterName }}</b>
+                </div>
+                <em v-if="recapFinite(payload.attack.topDuo.goalsTogether) != null">{{ recapFinite(payload.attack.topDuo.goalsTogether) }}</em>
               </div>
-            </div>
-            <div v-if="payload?.attack?.topDuo" class="glass ice">
-              <span>🤝 Связка года</span>
-              <b>{{ payload.attack.topDuo.scorerName }} и {{ payload.attack.topDuo.assisterName }}</b>
-              <span>{{ payload.attack.topDuo.teamName }}<template v-if="payload.attack.topDuo.goalsTogether"> · {{ payload.attack.topDuo.goalsTogether }}</template></span>
             </div>
           </div>
         </div>
@@ -327,7 +434,7 @@ onUnmounted(() => {
             <div v-if="buckets.length" class="glass hist">
               <div class="hist-plot">
                 <div v-for="bucket in buckets" :key="bucket.label || bucket.fromMinute || 'bucket'" class="bar-col">
-                  <span class="n">{{ bucket.goals || 0 }}</span>
+                  <span class="n">{{ recapFinite(bucket.goals) || 0 }}</span>
                   <i :class="{ peak: peakBar(bucket.goals) }" :style="{ height: barHeight(bucket.goals) }" />
                   <span class="t">{{ bucketTick(bucket) }}</span>
                 </div>
@@ -337,8 +444,8 @@ onUnmounted(() => {
           <div class="stack">
             <div v-if="payload?.goalsByTime?.firstHalfShare != null || payload?.goalsByTime?.secondHalfShare != null" class="glass halves">
               <div class="half-track">
-                <i class="h1" :style="{ flexGrow: payload?.goalsByTime?.firstHalfShare || 0 }" />
-                <i class="h2" :style="{ flexGrow: payload?.goalsByTime?.secondHalfShare || 0 }" />
+                <i class="h1" :style="{ flexGrow: recapFinite(payload?.goalsByTime?.firstHalfShare) || 0 }" />
+                <i class="h2" :style="{ flexGrow: recapFinite(payload?.goalsByTime?.secondHalfShare) || 0 }" />
               </div>
               <div class="half-legend">
                 <span v-if="payload?.goalsByTime?.firstHalfShare != null">1-й тайм {{ payload.goalsByTime.firstHalfShare }}%</span>
@@ -349,15 +456,39 @@ onUnmounted(() => {
               </p>
             </div>
             <div v-if="payload?.goalRecords?.fastestGoal || payload?.goalRecords?.latestGoal" class="row">
-              <div v-if="payload?.goalRecords?.fastestGoal" class="glass compact">
-                <span>⚡ Быстрейший</span>
-                <b>{{ payload.goalRecords.fastestGoal.playerName }}</b>
-                <em>{{ gameMinute(payload.goalRecords.fastestGoal.gameTimeSeconds) }}</em>
+              <div v-if="payload?.goalRecords?.fastestGoal" class="glass compact person-chip timed">
+                <PlayerAvatar
+                  :src="payload.goalRecords.fastestGoal.avatarUrl"
+                  :name="payload.goalRecords.fastestGoal.playerName"
+                  :first-name="person(payload.goalRecords.fastestGoal.playerName).firstName"
+                  :last-name="person(payload.goalRecords.fastestGoal.playerName).lastName"
+                  :size="chipSize"
+                />
+                <div class="who">
+                  <span>⚡ Быстрейший</span>
+                  <b>{{ payload.goalRecords.fastestGoal.playerName }}</b>
+                  <span v-if="recapTeamsLine(payload.goalRecords.fastestGoal.homeTeamName, payload.goalRecords.fastestGoal.awayTeamName)">
+                    {{ recapTeamsLine(payload.goalRecords.fastestGoal.homeTeamName, payload.goalRecords.fastestGoal.awayTeamName) }}
+                  </span>
+                  <em>{{ gameMinute(payload.goalRecords.fastestGoal.gameTimeSeconds) }}</em>
+                </div>
               </div>
-              <div v-if="payload?.goalRecords?.latestGoal" class="glass compact">
-                <span>🔔 Позднейший</span>
-                <b>{{ payload.goalRecords.latestGoal.playerName }}</b>
-                <em>{{ gameMinute(payload.goalRecords.latestGoal.gameTimeSeconds) }}</em>
+              <div v-if="payload?.goalRecords?.latestGoal" class="glass compact person-chip timed">
+                <PlayerAvatar
+                  :src="payload.goalRecords.latestGoal.avatarUrl"
+                  :name="payload.goalRecords.latestGoal.playerName"
+                  :first-name="person(payload.goalRecords.latestGoal.playerName).firstName"
+                  :last-name="person(payload.goalRecords.latestGoal.playerName).lastName"
+                  :size="chipSize"
+                />
+                <div class="who">
+                  <span>🔔 Позднейший</span>
+                  <b>{{ payload.goalRecords.latestGoal.playerName }}</b>
+                  <span v-if="recapTeamsLine(payload.goalRecords.latestGoal.homeTeamName, payload.goalRecords.latestGoal.awayTeamName)">
+                    {{ recapTeamsLine(payload.goalRecords.latestGoal.homeTeamName, payload.goalRecords.latestGoal.awayTeamName) }}
+                  </span>
+                  <em>{{ gameMinute(payload.goalRecords.latestGoal.gameTimeSeconds) }}</em>
+                </div>
               </div>
             </div>
           </div>
@@ -368,28 +499,44 @@ onUnmounted(() => {
             <p class="kicker">Клубы</p>
             <h1>Команды и «Стена»</h1>
             <div v-if="payload?.teamRecords?.bestAttack" class="glass gold hero-person spread">
+              <TeamCrest :src="payload.teamRecords.bestAttack.logoUrl" :name="payload.teamRecords.bestAttack.teamName" :size="40" />
               <div class="who">
                 <span class="rank">Самая забивная команда</span>
                 <b>{{ payload.teamRecords.bestAttack.teamName }}</b>
               </div>
-              <strong v-if="payload.teamRecords.bestAttack.goals" class="haul">{{ payload.teamRecords.bestAttack.goals }}</strong>
+              <strong v-if="recapFinite(payload.teamRecords.bestAttack.goals) != null" class="haul">{{ recapFinite(payload.teamRecords.bestAttack.goals) }}</strong>
             </div>
           </div>
           <div class="stack">
-            <div v-if="payload?.teamRecords?.bestDefense" class="glass">
-              <span>🧱 Лучшая оборона</span>
-              <b>{{ payload.teamRecords.bestDefense.teamName }}</b>
-              <span v-if="payload.teamRecords.bestDefense.goalsAgainstAverage != null">{{ payload.teamRecords.bestDefense.goalsAgainstAverage }} за матч</span>
+            <div v-if="payload?.teamRecords?.bestDefense" class="glass person-chip">
+              <TeamCrest :src="payload.teamRecords.bestDefense.logoUrl" :name="payload.teamRecords.bestDefense.teamName" :size="36" />
+              <div class="who">
+                <span>🧱 Лучшая оборона</span>
+                <b>{{ payload.teamRecords.bestDefense.teamName }}</b>
+                <span v-if="recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage)">{{ recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage) }} за матч</span>
+              </div>
             </div>
-            <div v-if="payload?.teamRecords?.longestWinStreak" class="glass">
-              <span>🔥 Серия побед</span>
-              <b>{{ payload.teamRecords.longestWinStreak.teamName }}</b>
-              <span v-if="payload.teamRecords.longestWinStreak.streak">{{ payload.teamRecords.longestWinStreak.streak }}</span>
+            <div v-if="payload?.teamRecords?.longestWinStreak" class="glass person-chip">
+              <TeamCrest :src="payload.teamRecords.longestWinStreak.logoUrl" :name="payload.teamRecords.longestWinStreak.teamName" :size="36" />
+              <div class="who">
+                <span>🔥 Серия побед</span>
+                <b>{{ payload.teamRecords.longestWinStreak.teamName }}</b>
+              </div>
+              <em v-if="recapFinite(payload.teamRecords.longestWinStreak.streak) != null">{{ recapFinite(payload.teamRecords.longestWinStreak.streak) }}</em>
             </div>
-            <div v-if="payload?.goalkeepersAndSaves?.mostCleanSheets" class="glass">
-              <span>🧤 Сухие матчи</span>
-              <b>{{ payload.goalkeepersAndSaves.mostCleanSheets.playerName }}</b>
-              <span v-if="payload.goalkeepersAndSaves.mostCleanSheets.cleanSheets">{{ payload.goalkeepersAndSaves.mostCleanSheets.cleanSheets }}</span>
+            <div v-if="payload?.goalkeepersAndSaves?.mostCleanSheets" class="glass person-chip">
+              <PlayerAvatar
+                :src="payload.goalkeepersAndSaves.mostCleanSheets.avatarUrl"
+                :name="payload.goalkeepersAndSaves.mostCleanSheets.playerName"
+                :first-name="person(payload.goalkeepersAndSaves.mostCleanSheets.playerName).firstName"
+                :last-name="person(payload.goalkeepersAndSaves.mostCleanSheets.playerName).lastName"
+                :size="36"
+              />
+              <div class="who">
+                <span>🧤 Сухие матчи</span>
+                <b>{{ payload.goalkeepersAndSaves.mostCleanSheets.playerName }}</b>
+              </div>
+              <em v-if="recapFinite(payload.goalkeepersAndSaves.mostCleanSheets.cleanSheets) != null">{{ recapFinite(payload.goalkeepersAndSaves.mostCleanSheets.cleanSheets) }}</em>
             </div>
           </div>
         </div>
@@ -397,24 +544,59 @@ onUnmounted(() => {
         <div v-else-if="slide?.id === 'matches'" :key="'matches'" class="body">
           <div class="lead">
             <p class="kicker">Паркет</p>
-            <h1>Матчи и эмоции</h1>
+            <h1>Матчи и эмоции 2026</h1>
             <div v-if="payload?.matchRecords?.biggestWin" class="glass red board">
-              <span>Крупнейшая победа</span>
-              <b class="scoreline">{{ score(payload.matchRecords.biggestWin.homeScore, payload.matchRecords.biggestWin.awayScore) }}</b>
-              <em>{{ payload.matchRecords.biggestWin.winnerTeamName }}</em>
+              <span>{{ mergedWin ? 'Крупнейшая победа · Самый результативный' : 'Крупнейшая победа' }}</span>
+              <div class="match-sides">
+                <div class="club">
+                  <TeamCrest :src="payload.matchRecords.biggestWin.homeTeamLogoUrl" :name="payload.matchRecords.biggestWin.homeTeamName" :size="32" />
+                  <b>{{ payload.matchRecords.biggestWin.homeTeamName }}</b>
+                </div>
+                <strong class="scoreline">{{ recapScore(payload.matchRecords.biggestWin.homeScore, payload.matchRecords.biggestWin.awayScore) }}</strong>
+                <div class="club away">
+                  <b>{{ payload.matchRecords.biggestWin.awayTeamName }}</b>
+                  <TeamCrest :src="payload.matchRecords.biggestWin.awayTeamLogoUrl" :name="payload.matchRecords.biggestWin.awayTeamName" :size="32" />
+                </div>
+              </div>
             </div>
           </div>
           <div class="stack">
-            <div v-if="payload?.matchRecords?.biggestComeback" class="glass">
+            <div v-if="payload?.matchRecords?.biggestComeback" class="glass board">
               <span>🔄 Камбэк года</span>
-              <b>{{ payload.matchRecords.biggestComeback.teamName }}</b>
-              <span>с {{ payload.matchRecords.biggestComeback.deficit }} {{ comebackBallWord(payload.matchRecords.biggestComeback.deficit) }}</span>
+              <div class="match-sides">
+                <div class="club">
+                  <TeamCrest :src="payload.matchRecords.biggestComeback.homeTeamLogoUrl" :name="payload.matchRecords.biggestComeback.homeTeamName" :size="28" />
+                  <b>{{ payload.matchRecords.biggestComeback.homeTeamName }}</b>
+                </div>
+                <strong class="scoreline sm">{{ recapScore(payload.matchRecords.biggestComeback.homeScore, payload.matchRecords.biggestComeback.awayScore) }}</strong>
+                <div class="club away">
+                  <b>{{ payload.matchRecords.biggestComeback.awayTeamName }}</b>
+                  <TeamCrest :src="payload.matchRecords.biggestComeback.awayTeamLogoUrl" :name="payload.matchRecords.biggestComeback.awayTeamName" :size="28" />
+                </div>
+              </div>
+              <span v-if="recapFinite(payload.matchRecords.biggestComeback.deficit) != null">
+                с {{ recapFinite(payload.matchRecords.biggestComeback.deficit) }} {{ comebackBallWord(payload.matchRecords.biggestComeback.deficit) }}
+              </span>
             </div>
-            <div v-if="payload?.matchRecords?.highestScoringMatch" class="glass">
+            <div v-if="payload?.matchRecords?.highestScoringMatch && !mergedWin" class="glass board">
               <span>⚡ Самый результативный</span>
-              <b>{{ payload.matchRecords.highestScoringMatch.homeTeamName }} {{ score(payload.matchRecords.highestScoringMatch.homeScore, payload.matchRecords.highestScoringMatch.awayScore) }} {{ payload.matchRecords.highestScoringMatch.awayTeamName }}</b>
+              <div class="match-sides">
+                <div class="club">
+                  <TeamCrest :src="payload.matchRecords.highestScoringMatch.homeTeamLogoUrl" :name="payload.matchRecords.highestScoringMatch.homeTeamName" :size="28" />
+                  <b>{{ payload.matchRecords.highestScoringMatch.homeTeamName }}</b>
+                </div>
+                <strong class="scoreline sm">{{ recapScore(payload.matchRecords.highestScoringMatch.homeScore, payload.matchRecords.highestScoringMatch.awayScore) }}</strong>
+                <div class="club away">
+                  <b>{{ payload.matchRecords.highestScoringMatch.awayTeamName }}</b>
+                  <TeamCrest :src="payload.matchRecords.highestScoringMatch.awayTeamLogoUrl" :name="payload.matchRecords.highestScoringMatch.awayTeamName" :size="28" />
+                </div>
+              </div>
             </div>
-            <div v-if="payload?.discipline?.totalYellowCards != null || payload?.discipline?.totalRedCards != null" class="row">
+            <div v-if="commonScore || payload?.discipline?.totalYellowCards != null || payload?.discipline?.totalRedCards != null" class="row stats-row">
+              <div v-if="commonScore" class="glass compact cards-tile">
+                <span>Частый счёт</span>
+                <b>{{ commonScore }}</b>
+              </div>
               <div v-if="payload?.discipline?.totalYellowCards != null" class="glass compact cards-tile">
                 <i class="card-chip yellow" aria-hidden="true" />
                 <b>{{ payload.discipline.totalYellowCards }}</b>
@@ -425,6 +607,85 @@ onUnmounted(() => {
                 <b>{{ payload.discipline.totalRedCards }}</b>
                 <span>красные</span>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="slide?.id === 'character' && showCharacter" :key="'character'" class="body character">
+          <div class="lead">
+            <p class="kicker">Характер</p>
+            <h1>Валидол и характер 2026</h1>
+          </div>
+          <div class="fun-grid">
+            <div v-if="payload?.goalsByTime?.lastTwoMinutesGoals != null" class="glass">
+              <span>Концовка (последние 2 мин)</span>
+              <b class="haul">{{ recapFinite(payload.goalsByTime.lastTwoMinutesGoals) }}</b>
+              <span>голов</span>
+            </div>
+            <div v-if="payload?.funStats?.bestGoalsPerMatch" class="glass person-chip">
+              <PlayerAvatar
+                :src="payload.funStats.bestGoalsPerMatch.avatarUrl"
+                :name="payload.funStats.bestGoalsPerMatch.playerName"
+                :first-name="person(payload.funStats.bestGoalsPerMatch.playerName).firstName"
+                :last-name="person(payload.funStats.bestGoalsPerMatch.playerName).lastName"
+                :size="chipSize"
+              />
+              <div class="who">
+                <span>Снайпер (голы за матч)</span>
+                <b>{{ payload.funStats.bestGoalsPerMatch.playerName }}</b>
+                <span v-if="recapRateLabel(payload.funStats.bestGoalsPerMatch.goalsPerMatch) || recapScorerMeta(payload.funStats.bestGoalsPerMatch)">
+                  {{ recapRateLabel(payload.funStats.bestGoalsPerMatch.goalsPerMatch) ? `${recapRateLabel(payload.funStats.bestGoalsPerMatch.goalsPerMatch)} г/матч` : recapScorerMeta(payload.funStats.bestGoalsPerMatch) }}
+                </span>
+              </div>
+            </div>
+            <div v-if="payload?.funStats?.hatTricks" class="glass person-chip">
+              <PlayerAvatar
+                v-if="payload.funStats.hatTricks.leader"
+                :src="payload.funStats.hatTricks.leader.avatarUrl"
+                :name="payload.funStats.hatTricks.leader.playerName"
+                :first-name="person(payload.funStats.hatTricks.leader.playerName).firstName"
+                :last-name="person(payload.funStats.hatTricks.leader.playerName).lastName"
+                :size="chipSize"
+              />
+              <div class="who">
+                <span>Хет-трики года</span>
+                <b v-if="recapFinite(payload.funStats.hatTricks.total) != null">{{ recapFinite(payload.funStats.hatTricks.total) }} всего</b>
+                <span v-if="payload.funStats.hatTricks.leader">
+                  {{ payload.funStats.hatTricks.leader.playerName }}<template v-if="recapFinite(payload.funStats.hatTricks.leader.count) != null"> · {{ recapFinite(payload.funStats.hatTricks.leader.count) }}</template>
+                </span>
+              </div>
+            </div>
+            <div v-if="payload?.funStats?.ironMan" class="glass person-chip">
+              <PlayerAvatar
+                :src="payload.funStats.ironMan.avatarUrl"
+                :name="payload.funStats.ironMan.playerName"
+                :first-name="person(payload.funStats.ironMan.playerName).firstName"
+                :last-name="person(payload.funStats.ironMan.playerName).lastName"
+                :size="chipSize"
+              />
+              <div class="who">
+                <span>Железный человек</span>
+                <b>{{ payload.funStats.ironMan.playerName }}</b>
+                <span v-if="recapFinite(payload.funStats.ironMan.matches) != null">
+                  {{ recapFinite(payload.funStats.ironMan.matches) }} {{ countLabel(recapFinite(payload.funStats.ironMan.matches) || 0, 'матч', 'матча', 'матчей') }}
+                </span>
+              </div>
+            </div>
+            <div v-if="payload?.funStats?.fairPlayTeam" class="glass person-chip">
+              <TeamCrest :src="payload.funStats.fairPlayTeam.logoUrl" :name="payload.funStats.fairPlayTeam.teamName" :size="chipSize" />
+              <div class="who">
+                <span>Fair Play года</span>
+                <b>{{ payload.funStats.fairPlayTeam.teamName }}</b>
+                <span v-if="recapFairPlayLine(payload.funStats.fairPlayTeam)">{{ recapFairPlayLine(payload.funStats.fairPlayTeam) }}</span>
+              </div>
+            </div>
+            <div v-if="payload?.funStats?.hottestDay" class="glass">
+              <span>Самый горячий день</span>
+              <b class="haul">{{ recapHotDay(payload.funStats.hottestDay.date) }}</b>
+              <span>
+                <template v-if="recapFinite(payload.funStats.hottestDay.goals) != null">{{ recapFinite(payload.funStats.hottestDay.goals) }} {{ countLabel(recapFinite(payload.funStats.hottestDay.goals) || 0, 'гол', 'гола', 'голов') }}</template>
+                <template v-if="recapFinite(payload.funStats.hottestDay.matches) != null"> · {{ recapFinite(payload.funStats.hottestDay.matches) }} {{ countLabel(recapFinite(payload.funStats.hottestDay.matches) || 0, 'матч', 'матча', 'матчей') }}</template>
+              </span>
             </div>
           </div>
         </div>
@@ -442,20 +703,20 @@ onUnmounted(() => {
           </div>
           <div class="stack">
             <div class="tiles">
-              <div v-if="payload?.personal?.appearances" class="glass">
-                <b>{{ payload.personal.appearances }}</b>
+              <div v-if="recapFinite(payload?.personal?.appearances) != null" class="glass">
+                <b>{{ recapFinite(payload?.personal?.appearances) }}</b>
                 <span>матчи</span>
               </div>
-              <div v-if="payload?.personal?.goals" class="glass">
-                <b>{{ payload.personal.goals }}</b>
+              <div v-if="recapFinite(payload?.personal?.goals) != null" class="glass">
+                <b>{{ recapFinite(payload?.personal?.goals) }}</b>
                 <span>голы</span>
               </div>
-              <div v-if="payload?.personal?.assists" class="glass">
-                <b>{{ payload.personal.assists }}</b>
+              <div v-if="recapFinite(payload?.personal?.assists) != null" class="glass">
+                <b>{{ recapFinite(payload?.personal?.assists) }}</b>
                 <span>передачи</span>
               </div>
-              <div v-if="payload?.personal?.bestMatch" class="glass">
-                <b>{{ payload.personal.bestMatch.goals }}</b>
+              <div v-if="payload?.personal?.bestMatch && recapFinite(payload.personal.bestMatch.goals) != null" class="glass">
+                <b>{{ recapFinite(payload.personal.bestMatch.goals) }}</b>
                 <span>лучший матч</span>
               </div>
             </div>
@@ -468,13 +729,15 @@ onUnmounted(() => {
               <img class="final-mark" src="/brand/logo-mark.png" alt="" />
             </div>
             <p class="kicker">Лига ИТМО</p>
-            <h1 class="greet">{{ yearTitle }}</h1>
+            <h1 class="greet">{{ RECAP_FINAL_TITLE }}</h1>
+            <p class="thanks">{{ RECAP_FINAL_THANKS }}</p>
             <p v-if="finalLine" class="final-line">{{ finalLine }}</p>
           </div>
           <div class="final-actions">
             <button class="primary" type="button" @click.stop="copyLink">Скопировать ссылку</button>
             <button class="secondary" type="button" @click.stop="goHome">На главную</button>
           </div>
+          <p class="note foot-note">{{ RECAP_SCOPE_NOTE }}</p>
         </div>
         </Transition>
         </div>
@@ -546,6 +809,12 @@ onUnmounted(() => {
     radial-gradient(circle at 15% 82%, rgba(255,209,102,0.22), transparent 46%),
     linear-gradient(165deg, #1b174a 0%, #071236 58%, #132259 100%);
 }
+.card.bg7 {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(244,63,94,0.26), transparent 46%),
+    radial-gradient(circle at 82% 78%, rgba(255,209,102,0.22), transparent 48%),
+    linear-gradient(165deg, #2a1238 0%, #071236 58%, #1a2158 100%);
+}
 .card.bg6,
 .card.sk,
 .card.state {
@@ -591,7 +860,8 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   padding: 12px 16px 24px;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -625,6 +895,22 @@ h1 {
   color: transparent;
 }
 .sub { margin: 0.45rem 0 0; color: #d5e6f5; font-weight: 700; }
+.note {
+  margin: 0.55rem 0 0;
+  color: #9db8d4;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.foot-note {
+  margin: 8px 0 0;
+  text-align: center;
+}
+.thanks {
+  margin: 0 0 0.5rem;
+  color: #d5e6f5;
+  font-weight: 700;
+}
 .wm-num {
   position: absolute;
   right: 8px;
@@ -655,7 +941,7 @@ h1 {
   min-width: 0;
 }
 .glass span, .glass em { color: #d5e6f5; font-style: normal; font-size: 0.82rem; }
-.glass b { color: #fff; min-width: 0; overflow-wrap: anywhere; }
+.glass b { color: #fff; min-width: 0; overflow-wrap: break-word; }
 .glass.gold {
   background: linear-gradient(135deg, rgba(255,209,102,0.30), rgba(255,209,102,0.08));
   border-color: rgba(255,209,102,0.42);
@@ -683,12 +969,91 @@ h1 {
   gap: 8px;
   min-width: 0;
 }
+.stats-row {
+  grid-template-columns: 1.2fr 0.9fr 0.9fr;
+}
 .compact { gap: 2px; }
 .compact em {
   font-family: var(--font-display);
   font-size: 1.15rem;
   color: #ffd166;
   font-weight: 800;
+}
+.person-chip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.person-chip.timed { grid-template-columns: auto minmax(0, 1fr); }
+.person-chip .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.person-chip .who em {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: #ffd166;
+  font-weight: 800;
+}
+.duo {
+  display: flex;
+  align-items: center;
+}
+.duo :deep(.player-avatar + .player-avatar) { margin-left: -10px; }
+.duo-chip { grid-template-columns: auto minmax(0, 1fr) auto; }
+.side-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.podium {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr 1fr;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 4px;
+}
+.podium.solo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-width: 0;
+  gap: 4px;
+}
+.step b, .step span { overflow-wrap: break-word; }
+.step b { color: #fff; font-size: 0.82rem; line-height: 1.2; }
+.step span { color: #d5e6f5; font-size: 0.68rem; }
+.step .meta { color: #9db8d4; }
+.step .rank {
+  color: #ffe599;
+  font-weight: 800;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.step .haul {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1;
+  color: #ffd166;
+}
+.step .riser {
+  display: block;
+  width: 100%;
+  border-radius: 10px 10px 0 0;
+}
+.step.gold .riser {
+  height: 52px;
+  background: linear-gradient(180deg, rgba(255,209,102,0.55), rgba(255,209,102,0.12));
+}
+.step.silver .riser {
+  height: 36px;
+  background: linear-gradient(180deg, rgba(197,208,222,0.5), rgba(197,208,222,0.1));
+}
+.step.bronze .riser {
+  height: 26px;
+  background: linear-gradient(180deg, rgba(205,127,50,0.5), rgba(205,127,50,0.1));
 }
 .hero-person {
   display: grid;
@@ -713,13 +1078,35 @@ h1 {
 .board {
   align-items: flex-start;
   padding: 14px 16px;
+  gap: 8px;
+}
+.match-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.club {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.club.away { justify-content: flex-end; text-align: right; }
+.club b {
+  overflow-wrap: break-word;
+  font-size: 0.85rem;
 }
 .scoreline {
   font-family: var(--font-display);
-  font-size: 40px;
+  font-size: 28px;
   line-height: 1;
   color: #fff;
+  white-space: nowrap;
 }
+.scoreline.sm { font-size: 22px; }
 .hist { padding: 12px 10px 8px; }
 .hist-plot {
   display: flex;
@@ -797,6 +1184,15 @@ h1 {
   background: #f43f5e;
   box-shadow: 0 0 10px rgba(244, 63, 94, 0.55);
 }
+.fun-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+.fun-grid .glass { min-height: 0; }
+.body.character { gap: 10px; }
+.body.character .lead h1 { margin-bottom: 0.2rem; }
 .body.final {
   display: flex;
   flex-direction: column;
@@ -898,9 +1294,19 @@ h1 {
 .bone { height: 18px; width: 62%; }
 .bone.wide { height: 36px; width: 78%; margin-top: 28px; }
 .bone.short { width: 40%; }
+:deep(.player-avatar img) {
+  object-fit: cover;
+  object-position: top center;
+}
 @media (max-width: 899px) {
   .recap,
   .recap.overlay { background: #071226; backdrop-filter: none; }
+  .scoreline { font-size: 22px; }
+  .scoreline.sm { font-size: 18px; }
+  .step.gold .riser { height: 40px; }
+  .step.silver .riser { height: 28px; }
+  .step.bronze .riser { height: 20px; }
+  .step .haul { font-size: 1.25rem; }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }
@@ -913,7 +1319,8 @@ h1 {
     box-sizing: border-box;
   }
   .card {
-    width: min(960px, calc(100vw - 120px));
+    width: 960px;
+    max-width: calc(100vw - 120px);
     height: 500px;
     min-height: 500px;
     max-height: 500px;
@@ -931,15 +1338,29 @@ h1 {
     display: grid;
     align-items: center;
   }
-  .body:not(.final) {
+  .body:not(.final):not(.character) {
     grid-template-columns: 1.08fr 0.92fr;
     gap: 32px;
     align-items: center;
     justify-items: stretch;
   }
-  .body:not(.final) .lead,
-  .body:not(.final) .stack {
+  .body:not(.final):not(.character) .lead,
+  .body:not(.final):not(.character) .stack {
     align-self: center;
+  }
+  .body.character {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 12px;
+  }
+  .fun-grid {
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+  }
+  .side-cards {
+    grid-template-columns: 1fr;
   }
   .stack { margin-top: 0; }
   .glass { padding: 16px 20px; }
@@ -949,9 +1370,17 @@ h1 {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 24px;
+    gap: 8px;
   }
   .final-main { flex: 0 0 auto; }
+  .body.final .mark-wrap {
+    width: 96px;
+    height: 96px;
+    margin-bottom: 0.2rem;
+  }
+  .body.final .final-mark { width: 64px; height: 64px; }
+  .body.final h1 { margin-bottom: 0.35rem; }
+  .foot-note { margin-top: 0; flex: 0 0 auto; }
   .side {
     display: grid;
     place-items: center;
@@ -980,6 +1409,12 @@ h1 {
   }
   .hist-plot { height: 180px; }
   .bar-col i { max-width: 22px; }
+  .scoreline { font-size: 40px; }
+  .scoreline.sm { font-size: 28px; }
+  .step.gold .riser { height: 64px; }
+  .step.silver .riser { height: 44px; }
+  .step.bronze .riser { height: 32px; }
+  .step .haul { font-size: 1.8rem; }
 }
 .slide-fwd-enter-active,
 .slide-fwd-leave-active,

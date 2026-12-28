@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { comebackBallWord, gameMinute, recapIsEmpty, recapSlides, type RecapPayload } from './recapSlides.ts'
+import {
+  comebackBallWord,
+  gameMinute,
+  recapCommonScoreLine,
+  recapFairPlayLine,
+  recapFinite,
+  recapHasCharacter,
+  recapHotDay,
+  recapIsEmpty,
+  recapNameParts,
+  recapSameMatch,
+  recapScore,
+  recapScorerMeta,
+  recapSlides,
+  recapTeamsLine,
+  type RecapPayload,
+} from './recapSlides.ts'
 
 test('empty recap has no slides', () => {
   assert.equal(recapIsEmpty({ year: 2026, summary: null, attack: null }), true)
@@ -18,6 +34,7 @@ test('null blocks are skipped and the final card stays', () => {
     matchRecords: null,
     goalkeepersAndSaves: null,
     discipline: { totalYellowCards: 2, totalRedCards: null, hottestMatch: null, cleanestTeam: null },
+    funStats: null,
     personal: null,
   }
   assert.deepEqual(
@@ -43,7 +60,7 @@ test('timing slide appears only when goalsByTime has data', () => {
   }
   assert.deepEqual(
     recapSlides(withTiming).map((slide) => slide.id),
-    ['summary', 'timing', 'teams', 'final'],
+    ['summary', 'timing', 'teams', 'character', 'final'],
   )
 
   const withoutTiming: RecapPayload = {
@@ -103,6 +120,7 @@ test('goal clock keeps seconds and never collapses a one-second goal to 0 minute
   assert.equal(gameMinute(540), '9:00')
   assert.equal(gameMinute(0), '')
   assert.equal(gameMinute(null), '')
+  assert.equal(gameMinute(Number.NaN), '')
 })
 
 test('comeback deficit uses the genitive ball form', () => {
@@ -123,4 +141,70 @@ test('personal slide appears only when the API sent a player block', () => {
     recapSlides(payload).map((slide) => slide.id),
     ['summary', 'personal', 'final'],
   )
+})
+
+test('character slide appears for fun stats or last-two-minute goals and hides when they are null', () => {
+  const withFun: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    funStats: {
+      ironMan: { playerName: 'Козлов Пётр', matches: 18 },
+      hatTricks: null,
+      bestGoalsPerMatch: null,
+      fairPlayTeam: null,
+      hottestDay: null,
+    },
+  }
+  assert.equal(recapHasCharacter(withFun), true)
+  assert.deepEqual(
+    recapSlides(withFun).map((slide) => slide.id),
+    ['summary', 'character', 'final'],
+  )
+
+  const oldBackend: RecapPayload = {
+    year: 2026,
+    summary: { matchesPlayed: 2 },
+    funStats: undefined,
+    goalsByTime: { buckets: [{ label: "0–5'", goals: 1 }] },
+  }
+  assert.equal(recapHasCharacter(oldBackend), false)
+  assert.deepEqual(
+    recapSlides(oldBackend).map((slide) => slide.id),
+    ['summary', 'timing', 'final'],
+  )
+})
+
+test('optional v3 numbers never print NaN, null or undefined', () => {
+  assert.equal(recapFinite(null), null)
+  assert.equal(recapFinite(undefined), null)
+  assert.equal(recapFinite(Number.NaN), null)
+  assert.equal(recapScore(15, 0), '15 : 0')
+  assert.equal(recapScore(null, 2), '')
+  assert.equal(recapScore(Number.NaN, 1), '')
+  assert.equal(recapCommonScoreLine({ score: '4:2', count: 7 }), '4 : 2 · 7 раз')
+  assert.equal(recapCommonScoreLine({ score: '6 : 6', count: 1 }), '6 : 6 · 1 раз')
+  assert.equal(recapCommonScoreLine({ score: '4:2', count: 0 }), '')
+  assert.equal(recapCommonScoreLine(null), '')
+  assert.equal(recapTeamsLine('Физтех', 'Невский'), 'Физтех — Невский')
+  assert.equal(recapTeamsLine('Физтех', null), 'Физтех')
+  assert.equal(recapTeamsLine(undefined, undefined), '')
+})
+
+test('the same finished match is merged only when both ids are present and equal', () => {
+  assert.equal(recapSameMatch({ matchId: 'm1' }, { matchId: 'm1' }), true)
+  assert.equal(recapSameMatch({ matchId: 'm1' }, { matchId: 'm2' }), false)
+  assert.equal(recapSameMatch({ matchId: null }, { matchId: null }), false)
+  assert.equal(recapSameMatch({}, { matchId: 'm1' }), false)
+})
+
+test('recap names, dates and fair-play lines stay on Russian copy', () => {
+  assert.deepEqual(recapNameParts('Смирнов Иван'), { lastName: 'Смирнов', firstName: 'Иван' })
+  assert.deepEqual(recapNameParts('Белов'), { lastName: 'Белов', firstName: '' })
+  assert.deepEqual(recapNameParts('  '), { lastName: '', firstName: '' })
+  assert.equal(recapHotDay('2026-11-15'), '15 ноя')
+  assert.equal(recapHotDay('2026-01-03'), '3 янв')
+  assert.equal(recapHotDay(null), '')
+  assert.equal(recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }), '2 карточки за 12 матчей · 0,2 за матч')
+  assert.equal(recapScorerMeta({ playerName: 'Смирнов Иван', goals: 18, appearances: 10 }), '10 игр · 1,8 г/матч')
+  assert.equal(recapScorerMeta({ playerName: 'Смирнов Иван', goals: 18, appearances: 0 }), '')
 })
