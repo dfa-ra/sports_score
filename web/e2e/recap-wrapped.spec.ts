@@ -122,8 +122,7 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
   const box = await card.boundingBox()
   expect(box?.width).toBeLessThanOrEqual(960)
   expect(box?.width).toBeGreaterThan(800)
-  expect(box?.height).toBeGreaterThanOrEqual(468)
-  expect(box?.height).toBeLessThanOrEqual(552)
+  expect(box?.height).toBe(500)
   const bodyStyle = await page.locator('.body').evaluate((el) => {
     const style = getComputedStyle(el)
     return { columns: style.gridTemplateColumns, align: style.alignItems }
@@ -139,11 +138,16 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
   await noPageScroll(page)
   mkdirSync('/opt/cursor/artifacts', { recursive: true })
   await page.screenshot({ path: '/opt/cursor/artifacts/recap_wrapped_1440.png', fullPage: true })
+  const heights = [box?.height]
   const titles = ['Герои атаки', 'Когда летят голы', 'Команды и «Стена»', 'Матчи и эмоции', 'С наступающим 2027!']
   for (const [i, title] of titles.entries()) {
     await page.locator('.side.next').click()
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await expect(page.locator('.recap .body')).toHaveCount(1)
     await noPageScroll(page)
+    const nextBox = await card.boundingBox()
+    expect(nextBox?.height).toBe(500)
+    heights.push(nextBox?.height)
     if (title === 'Команды и «Стена»') {
       const attack = await page.locator('.hero-person.spread').evaluate((el) => {
         const style = getComputedStyle(el)
@@ -152,13 +156,9 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(attack.display).toBe('flex')
       expect(attack.justify).toBe('space-between')
     }
-    if (title === 'С наступающим 2027!') {
-      const finalBox = await card.boundingBox()
-      expect(finalBox?.height).toBeGreaterThanOrEqual(478)
-      expect(finalBox?.height).toBeLessThanOrEqual(522)
-    }
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_1440_s${i + 2}.png`, fullPage: true })
   }
+  expect(new Set(heights).size).toBe(1)
 })
 
 test('home gold recap pill and header garland sit on one gradient', async ({ page }) => {
@@ -181,6 +181,28 @@ test('home gold recap pill and header garland sit on one gradient', async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
   await expect(page.getByRole('link', { name: '✦ Итоги года 2026 →' })).toBeVisible()
+  const seam = await page.evaluate(() => {
+    const header = document.querySelector('header.chrome')
+    const cord = document.querySelector('.garland .cord')
+    const style = header ? getComputedStyle(header) : null
+    return {
+      borderBottom: style?.borderBottomWidth,
+      boxShadow: style?.boxShadow,
+      cordStroke: cord?.getAttribute('stroke') || '',
+      cordWidth: cord?.getAttribute('stroke-width') || '',
+    }
+  })
+  expect(seam.borderBottom).toBe('0px')
+  expect(seam.boxShadow).toBe('none')
+  expect(seam.cordStroke).toBe('rgba(255,255,255,0.28)')
+  expect(seam.cordWidth).toBe('1.5')
+  const headerBox = await page.locator('header.chrome').boundingBox()
+  if (headerBox) {
+    await page.screenshot({
+      path: '/opt/cursor/artifacts/ny_garland_seam_1440.png',
+      clip: { x: 0, y: Math.max(0, headerBox.y + headerBox.height - 10), width: 1440, height: 48 },
+    })
+  }
   const desktop = await page.evaluate(() => {
     const pill = document.querySelector('.ny-pill')?.getBoundingClientRect()
     const copy = document.querySelector('.hero-copy')?.getBoundingClientRect()

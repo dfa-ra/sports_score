@@ -76,8 +76,7 @@ onUnmounted(() => {
 <template>
   <div ref="root" class="garland" :class="{ inline }" aria-hidden="true">
     <svg class="wire" :viewBox="`0 0 ${width} 32`">
-      <path class="cord-shadow" :d="wirePath" />
-      <path class="cord" :d="wirePath" />
+      <path class="cord" :d="wirePath" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" />
       <g v-for="bulb in bulbs" :key="bulb.i" class="lamp" :style="{
         animationDelay: `${(bulb.i % 7) * 0.28}s`,
         animationDuration: `${2.5 + (bulb.i % 4) * 0.5}s`,
@@ -117,10 +116,12 @@ onUnmounted(() => {
   margin-bottom: -22px;
   overflow: hidden;
   pointer-events: none;
+  background: var(--navy);
 }
 .garland.inline {
   z-index: 1;
   margin: 0;
+  background: transparent;
 }
 .wire {
   display: block;
@@ -131,14 +132,6 @@ onUnmounted(() => {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.cord-shadow {
-  stroke: rgba(0, 32, 91, 0.38);
-  stroke-width: 2.6;
-}
-.cord {
-  stroke: #e8f6ff;
-  stroke-width: 1.35;
 }
 .glass-bulb {
   filter: drop-shadow(0 1px 1.6px rgba(0, 32, 91, 0.35));

@@ -22,6 +22,8 @@ const payload = ref<RecapPayload | null>(null)
 const index = ref(0)
 const toast = ref('')
 const touchX = ref<number | null>(null)
+const slideDir = ref<'fwd' | 'back'>('fwd')
+const moving = ref(false)
 const wideQuery = '(min-width: 900px)'
 const wide = ref(typeof window !== 'undefined' && window.matchMedia(wideQuery).matches)
 let wideMedia: MediaQueryList | null = null
@@ -107,11 +109,17 @@ function close() {
 }
 
 function next() {
-  if (index.value < slides.value.length - 1) index.value += 1
+  if (index.value >= slides.value.length - 1) return
+  slideDir.value = 'fwd'
+  moving.value = true
+  index.value += 1
 }
 
 function prev() {
-  if (index.value > 0) index.value -= 1
+  if (index.value <= 0) return
+  slideDir.value = 'back'
+  moving.value = true
+  index.value -= 1
 }
 
 function onTap(event: MouseEvent) {
@@ -232,8 +240,9 @@ onUnmounted(() => {
             <button class="x" type="button" aria-label="Закрыть" @click.stop="close">✕</button>
           </div>
         </div>
-
-        <div v-if="slide?.id === 'summary'" class="body">
+        <div class="pane">
+        <Transition :name="slideDir === 'back' ? 'slide-back' : 'slide-fwd'" :css="moving">
+        <div v-if="slide?.id === 'summary'" :key="'summary'" class="body">
           <p class="wm-num" aria-hidden="true">26</p>
           <div class="lead">
             <p class="kicker">Итоги 2026</p>
@@ -263,7 +272,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'attack'" class="body">
+        <div v-else-if="slide?.id === 'attack'" :key="'attack'" class="body">
           <p class="wm-num" aria-hidden="true">#1</p>
           <div class="lead">
             <p class="kicker">Атака</p>
@@ -311,7 +320,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'timing'" class="body">
+        <div v-else-if="slide?.id === 'timing'" :key="'timing'" class="body">
           <div class="lead">
             <p class="kicker">Время</p>
             <h1>Когда летят голы</h1>
@@ -354,7 +363,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'teams'" class="body">
+        <div v-else-if="slide?.id === 'teams'" :key="'teams'" class="body">
           <div class="lead">
             <p class="kicker">Клубы</p>
             <h1>Команды и «Стена»</h1>
@@ -385,7 +394,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'matches'" class="body">
+        <div v-else-if="slide?.id === 'matches'" :key="'matches'" class="body">
           <div class="lead">
             <p class="kicker">Паркет</p>
             <h1>Матчи и эмоции</h1>
@@ -420,7 +429,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else-if="slide?.id === 'personal'" class="body">
+        <div v-else-if="slide?.id === 'personal'" :key="'personal'" class="body">
           <div class="lead">
             <p class="kicker">Личное</p>
             <h1>Твой 2026</h1>
@@ -453,7 +462,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-else class="body final">
+        <div v-else :key="'final'" class="body final">
           <div class="final-main">
             <div class="mark-wrap">
               <img class="final-mark" src="/brand/logo-mark.png" alt="" />
@@ -466,6 +475,8 @@ onUnmounted(() => {
             <button class="primary" type="button" @click.stop="copyLink">Скопировать ссылку</button>
             <button class="secondary" type="button" @click.stop="goHome">На главную</button>
           </div>
+        </div>
+        </Transition>
         </div>
       </article>
       <button class="side next" type="button" aria-label="Дальше" @click.stop="next">›</button>
@@ -501,8 +512,8 @@ onUnmounted(() => {
   height: 100dvh;
   min-width: 0;
   max-width: 100%;
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   position: relative;
 }
@@ -570,8 +581,15 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .x { font-size: 1.2rem; }
-.body {
+.pane {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.body {
+  position: absolute;
+  inset: 0;
   padding: 12px 16px 24px;
   overflow: auto;
   min-width: 0;
@@ -895,28 +913,25 @@ h1 {
     box-sizing: border-box;
   }
   .card {
-    width: calc(100vw - 140px);
-    max-width: 960px;
-    height: auto;
-    min-height: 470px;
-    max-height: 550px;
+    width: min(960px, calc(100vw - 120px));
+    height: 500px;
+    min-height: 500px;
+    max-height: 500px;
     border-radius: 28px;
     padding: 20px 36px 32px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     box-sizing: border-box;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .card:has(.body.final) {
-    min-height: 480px;
-    max-height: 520px;
+    overflow: hidden;
   }
   .top { padding: 0; }
   .body {
     padding: 8px 0 0;
     overflow: hidden;
+    flex: 1;
+    display: grid;
+    align-items: center;
   }
   .body:not(.final) {
-    display: grid;
     grid-template-columns: 1.08fr 0.92fr;
     gap: 32px;
     align-items: center;
@@ -931,7 +946,8 @@ h1 {
   .giant { font-size: 80px; }
   h1 { font-size: 32px; }
   .body.final {
-    height: auto;
+    display: flex;
+    flex-direction: column;
     justify-content: center;
     gap: 24px;
   }
@@ -964,5 +980,44 @@ h1 {
   }
   .hist-plot { height: 180px; }
   .bar-col i { max-width: 22px; }
+}
+.slide-fwd-enter-active,
+.slide-fwd-leave-active,
+.slide-back-enter-active,
+.slide-back-leave-active {
+  position: absolute;
+  inset: 0;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.slide-fwd-leave-to {
+  transform: translateX(-48px) scale(0.97);
+  opacity: 0;
+}
+.slide-fwd-enter-from {
+  transform: translateX(48px) scale(0.98);
+  opacity: 0;
+}
+.slide-back-leave-to {
+  transform: translateX(48px) scale(0.97);
+  opacity: 0;
+}
+.slide-back-enter-from {
+  transform: translateX(-48px) scale(0.98);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-fwd-enter-active,
+  .slide-fwd-leave-active,
+  .slide-back-enter-active,
+  .slide-back-leave-active {
+    transition: none;
+  }
+  .slide-fwd-leave-to,
+  .slide-fwd-enter-from,
+  .slide-back-leave-to,
+  .slide-back-enter-from {
+    transform: none;
+    opacity: 1;
+  }
 }
 </style>

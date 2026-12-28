@@ -264,11 +264,18 @@ const stickyChrome = computed(() => {
 .shell.recap { grid-template-rows: 1fr; background: #04153d; }
 .recap-bleed { min-width: 0; }
 .shell > * { min-width: 0; }
-.chrome { background: var(--navy); color: #fff; border-bottom: 0; }
+.chrome {
+  background: var(--navy);
+  color: #fff;
+  border-bottom: none;
+  box-shadow: none;
+}
 .chrome.pin {
   position: sticky;
   top: 0;
   z-index: 30;
+  border-bottom: none;
+  box-shadow: none;
 }
 @media (min-width: 721px) {
   .chrome.q2-pin .nav-inner { min-height: 64px; }
