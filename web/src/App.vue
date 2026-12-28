@@ -9,6 +9,8 @@ import { headerAccountLinks, headerAuthSlot } from './lib/headerAuth'
 import BrandMark from './components/BrandMark.vue'
 import NewYearGarland from './components/NewYearGarland.vue'
 import NewYearSplash from './components/NewYearSplash.vue'
+import RecapLiveHost from './components/RecapLiveHost.vue'
+import RecapView from './views/RecapView.vue'
 import { markSplashSeen, newYearActive, shouldShowSplash } from './lib/newYear'
 
 const auth = useAuthStore()
@@ -32,8 +34,12 @@ const compact = ref(typeof window !== 'undefined' && window.matchMedia(compactQu
 let compactMedia: MediaQueryList | null = null
 const nyActive = computed(() => newYearActive())
 const recapPage = computed(() => route.path === '/recap/2026')
+const livePath = ref('')
+const recapOverSite = computed(() => recapPage.value && livePath.value !== '')
 const splashOpen = ref(false)
 const startedPath = typeof window === 'undefined' ? '' : window.location.pathname
+const shownPath = computed(() => (recapOverSite.value ? livePath.value : route.path))
+const nyHome = computed(() => nyActive.value && shownPath.value === '/')
 
 const commonLinks = [
   { to: '/', label: 'Главная' },
@@ -111,11 +117,15 @@ watch(compact, () => {
 })
 
 const pageFrame = computed(() => {
-  if (route.path === '/') return 'home-bleed'
-  if (route.path === '/recap/2026') return 'recap-bleed'
-  if (route.path === '/referee' || route.path.startsWith('/referee/')) return 'referee-frame rise'
+  if (shownPath.value === '/') return 'home-bleed'
+  if (shownPath.value === '/recap/2026') return 'recap-bleed'
+  if (shownPath.value === '/referee' || shownPath.value.startsWith('/referee/')) return 'referee-frame rise'
   return 'container rise'
 })
+
+function onLivePage(path: string) {
+  livePath.value = path
+}
 
 function closeSplash() {
   splashOpen.value = false
@@ -139,9 +149,9 @@ const stickyChrome = computed(() => {
 </script>
 
 <template>
-  <div class="shell" :data-mood="mood" :class="{ recap: recapPage }">
+  <div class="shell" :data-mood="mood" :class="{ recap: recapPage && !recapOverSite, 'ny-home': nyHome }">
     <NewYearSplash v-if="splashOpen" @close="closeSplash" />
-    <header v-if="!recapPage" class="chrome" :class="{ pin: stickyChrome, 'q2-pin': q2Chrome }">
+    <header v-if="!recapPage || recapOverSite" class="chrome" :class="{ pin: stickyChrome, 'q2-pin': q2Chrome }">
       <div class="nav-bar">
         <div class="container nav-inner">
           <RouterLink class="brand" to="/" :title="SITE_NAME">
@@ -225,13 +235,23 @@ const stickyChrome = computed(() => {
         </div>
       </div>
     </header>
-    <NewYearGarland v-if="nyActive && !recapPage" />
-    <main class="main" :class="{ flush: route.path === '/' || recapPage }">
+    <NewYearGarland v-if="nyActive && (!recapPage || recapOverSite)" />
+    <main class="main" :class="{ flush: shownPath === '/' || (recapPage && !recapOverSite) }">
       <div :class="pageFrame">
-        <RouterView />
+        <RouterView v-slot="{ Component, route: viewRoute }">
+          <RecapLiveHost
+            :view="Component"
+            :path="viewRoute.path"
+            :page-key="String(viewRoute.name || viewRoute.path)"
+            @live="onLivePage"
+          />
+        </RouterView>
       </div>
     </main>
-    <footer v-if="!recapPage" class="foot">
+    <Teleport to="body">
+      <RecapView v-if="recapPage" :over-site="recapOverSite" />
+    </Teleport>
+    <footer v-if="!recapPage || recapOverSite" class="foot">
       <div class="container foot-inner">
         <span class="foot-ver" :title="appVersionTitle">{{ appVersionLabel }}</span>
       </div>
@@ -242,7 +262,11 @@ const stickyChrome = computed(() => {
 
 <style scoped>
 .shell { min-height: 100vh; min-width: 0; display: grid; grid-template-rows: auto auto 1fr auto; }
-.shell.recap { grid-template-rows: 1fr; background: #071226; }
+.shell.recap { grid-template-rows: 1fr; background: #04153d; }
+.shell.ny-home {
+  background: linear-gradient(180deg, #001c52 0%, #002366 55%, #052c7a 100%);
+}
+.shell.ny-home .chrome { background: transparent; }
 .recap-bleed { min-width: 0; }
 .shell > * { min-width: 0; }
 .chrome { background: var(--navy); color: #fff; }

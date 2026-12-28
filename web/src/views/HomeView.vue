@@ -284,14 +284,14 @@ onUnmounted(() => {
       <div class="container">
         <div v-if="!loaded" class="skeleton sk-hero" aria-hidden="true" />
         <div v-else-if="failed" class="hero-card hero-state" role="alert">
-          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <p>Не удалось загрузить матчи</p>
           <button class="hv-btn" type="button" @click="load()">Повторить</button>
         </div>
         <div v-else-if="offseason || plainHero" class="hero-card hero-state">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
           <div>
-            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
+            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
             <h1>{{ SITE_NAME }}</h1>
             <div class="acts">
               <RouterLink class="hv-btn" to="/calendar">Игры</RouterLink>
@@ -310,7 +310,7 @@ onUnmounted(() => {
         <div v-else class="hero-card hero-match" :class="{ 'has-live': livePreview.length }">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
           <div>
-            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">❄ Итоги 2026 →</RouterLink>
+            <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
             <p class="eyebrow">Ближайший матч · {{ heroWhen(nextMatch?.scheduledAt, now) }}</p>
             <div class="vs">
               <div class="side">
@@ -691,7 +691,11 @@ onUnmounted(() => {
   padding-top: 0.9rem;
   padding-bottom: 1.5rem;
 }
-.band.snow { position: relative; overflow: hidden; }
+.band.snow {
+  position: relative;
+  overflow: hidden;
+  background: transparent;
+}
 .snow-dust {
   position: absolute;
   inset: 0;
@@ -710,14 +714,14 @@ onUnmounted(() => {
   margin: 0 0 0.7rem;
   padding: 0.28rem 0.7rem;
   border-radius: 999px;
-  background: rgba(82, 196, 247, 0.16);
-  border: 1px solid rgba(82, 196, 247, 0.38);
-  color: #aee4ff;
+  background: rgba(255, 209, 102, 0.16);
+  border: 1px solid rgba(255, 209, 102, 0.44);
+  color: #ffe599;
   text-decoration: none;
   font-weight: 700;
   font-size: 0.82rem;
 }
-.ny-pill:hover { color: #e8f6ff; text-decoration: none; }
+.ny-pill:hover { color: #fff3c4; text-decoration: none; }
 .block { padding-top: 1.5rem; }
 .block:last-child { padding-bottom: 0.5rem; }
 .hero-card {

@@ -1,77 +1,141 @@
 <script setup lang="ts">
-const bulbs = Array.from({ length: 29 }, (_, index) => index)
-const colors = ['#ffd166', '#52c4f7', '#e8f6ff']
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+
+const COLORS = ['#ffd166', '#52c4f7', '#f0f9ff', '#ffd166', '#67e8f9'] as const
+
+const props = withDefaults(defineProps<{
+  even?: boolean
+  inline?: boolean
+}>(), {
+  even: false,
+  inline: false,
+})
+
+const root = ref<HTMLElement | null>(null)
+const width = ref(1200)
+let observer: ResizeObserver | null = null
+
+const count = computed(() => Math.max(7, Math.round(width.value / 56)))
+const seg = computed(() => width.value / count.value)
+
+type Bulb = {
+  i: number
+  xm: number
+  ctrlY: number
+  wireY: number
+  bulbCy: number
+  color: string
+}
+
+const bulbs = computed<Bulb[]>(() => {
+  const n = count.value
+  const s = seg.value
+  return Array.from({ length: n }, (_, i) => {
+    const x1 = i * s
+    const x2 = (i + 1) * s
+    const xm = (x1 + x2) / 2
+    const ctrlY = props.even ? 18 : 18 + (i % 2) * 3
+    const wireY = 0.5 * (3 + ctrlY)
+    return {
+      i,
+      xm,
+      ctrlY,
+      wireY,
+      bulbCy: wireY + 5.8,
+      color: COLORS[i % COLORS.length],
+    }
+  })
+})
+
+const wirePath = computed(() => {
+  const s = seg.value
+  let d = 'M 0 3'
+  for (const bulb of bulbs.value) {
+    d += ` Q ${bulb.xm} ${bulb.ctrlY} ${(bulb.i + 1) * s} 3`
+  }
+  return d
+})
+
+function syncWidth() {
+  const next = root.value?.clientWidth
+  if (next && next > 0) width.value = next
+}
+
+onMounted(() => {
+  syncWidth()
+  if (typeof ResizeObserver === 'undefined' || !root.value) return
+  observer = new ResizeObserver(() => syncWidth())
+  observer.observe(root.value)
+})
+
+onUnmounted(() => {
+  observer?.disconnect()
+})
 </script>
 
 <template>
-  <div class="garland" aria-hidden="true">
-    <svg class="wire" viewBox="0 0 1200 28" preserveAspectRatio="none">
-      <path d="M0 6 C 80 22, 160 22, 240 6 S 400 22, 480 6 S 640 22, 720 6 S 880 22, 960 6 S 1120 22, 1200 6" />
+  <div ref="root" class="garland" :class="{ inline }" aria-hidden="true">
+    <svg class="wire" :viewBox="`0 0 ${width} 32`">
+      <path :d="wirePath" />
+      <g v-for="bulb in bulbs" :key="bulb.i" class="lamp" :style="{
+        animationDelay: `${(bulb.i % 7) * 0.28}s`,
+        animationDuration: `${2.5 + (bulb.i % 4) * 0.5}s`,
+      }">
+        <circle :cx="bulb.xm" :cy="bulb.bulbCy" r="10.5" :fill="bulb.color" opacity="0.28" />
+        <rect
+          :x="bulb.xm - 2.1"
+          :y="bulb.wireY - 0.8"
+          width="4.2"
+          height="3.6"
+          rx="1"
+          fill="#233d72"
+          stroke="rgba(255,255,255,0.22)"
+          stroke-width="0.5"
+        />
+        <circle :cx="bulb.xm" :cy="bulb.bulbCy" r="4.2" :fill="bulb.color" />
+        <circle :cx="bulb.xm - 1.3" :cy="bulb.bulbCy - 1.3" r="1.4" fill="#ffffff" opacity="0.9" />
+      </g>
     </svg>
-    <span
-      v-for="index in bulbs"
-      :key="index"
-      class="bulb"
-      :class="{ extra: index >= 11 }"
-      :style="{
-        '--i': String(index),
-        background: colors[index % colors.length],
-        animationDelay: `${(index % 7) * 0.28}s`,
-        animationDuration: `${2.5 + (index % 4) * 0.4}s`,
-      }"
-    />
   </div>
 </template>
 
 <style scoped>
 .garland {
   position: relative;
-  z-index: 10;
-  height: 27px;
+  z-index: 12;
+  height: 32px;
+  margin-top: -6px;
+  margin-bottom: -22px;
   overflow: hidden;
   pointer-events: none;
-  background: #00205b;
+}
+.garland.inline {
+  z-index: 1;
+  margin: 0;
 }
 .wire {
   display: block;
   width: 100%;
-  height: 27px;
+  height: 32px;
 }
 .wire path {
   fill: none;
-  stroke: rgba(232, 246, 255, 0.45);
+  stroke: rgba(232, 246, 255, 0.5);
   stroke-width: 1.4;
+  stroke-linecap: round;
 }
-.bulb {
-  position: absolute;
-  top: 12px;
-  left: calc((var(--i) + 0.5) / 29 * 100%);
-  width: 8px;
-  height: 11px;
-  margin-left: -4px;
-  border-radius: 40% 40% 46% 46%;
-  box-shadow: 0 0 8px currentColor;
+.lamp {
   animation-name: blink;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
-.bulb:nth-child(3n) { color: #ffd166; }
-.bulb:nth-child(3n + 1) { color: #52c4f7; }
-.bulb:nth-child(3n + 2) { color: #e8f6ff; }
 @keyframes blink {
-  0%, 100% { opacity: 0.45; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(1px); }
-}
-@media (max-width: 640px) {
-  .garland { height: 26px; }
-  .bulb.extra { display: none; }
-  .bulb {
-    left: calc((var(--i) + 0.5) / 11 * 100%);
-    width: 7px;
-    height: 10px;
-  }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .bulb { animation: none; opacity: 0.95; }
+  .lamp { animation: none; opacity: 0.95; }
 }
 </style>

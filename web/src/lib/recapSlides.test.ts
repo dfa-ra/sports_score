@@ -22,7 +22,7 @@ test('null blocks are skipped and the final card stays', () => {
   }
   assert.deepEqual(
     recapSlides(payload).map((slide) => slide.id),
-    ['summary', 'attack', 'teams', 'discipline', 'final'],
+    ['summary', 'attack', 'teams', 'matches', 'final'],
   )
 })
 
@@ -43,7 +43,7 @@ test('timing slide appears only when goalsByTime has data', () => {
   }
   assert.deepEqual(
     recapSlides(withTiming).map((slide) => slide.id),
-    ['summary', 'timing', 'keepers', 'final'],
+    ['summary', 'timing', 'teams', 'final'],
   )
 
   const withoutTiming: RecapPayload = {
@@ -54,7 +54,7 @@ test('timing slide appears only when goalsByTime has data', () => {
   }
   assert.deepEqual(
     recapSlides(withoutTiming).map((slide) => slide.id),
-    ['summary', 'keepers', 'final'],
+    ['summary', 'teams', 'final'],
   )
 })
 
@@ -92,7 +92,7 @@ test('records slide keeps the match haul and leaves timed goals to the histogram
   }
   assert.deepEqual(
     recapSlides(withHaul).map((slide) => slide.id),
-    ['summary', 'records', 'timing', 'final'],
+    ['summary', 'attack', 'timing', 'final'],
   )
 })
 

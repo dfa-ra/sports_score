@@ -188,12 +188,9 @@ export type RecapPayload = {
 export type RecapSlideId =
   | 'summary'
   | 'attack'
-  | 'records'
   | 'timing'
   | 'teams'
   | 'matches'
-  | 'keepers'
-  | 'discipline'
   | 'personal'
   | 'final'
 
@@ -224,18 +221,23 @@ export function recapIsEmpty(payload: RecapPayload | null | undefined): boolean 
     && !present(payload.personal)
 }
 
-/** Builds the story deck and drops every slide whose API block is empty. */
+/** Builds the Wrapped v2 deck: six dense slides plus an optional personal card. */
 export function recapSlides(payload: RecapPayload | null | undefined): RecapSlide[] {
   if (!payload || recapIsEmpty(payload)) return []
   const slides: RecapSlide[] = []
   if (present(payload.summary)) slides.push({ id: 'summary', title: 'Цифры года' })
-  if (present(payload.attack)) slides.push({ id: 'attack', title: 'Герои атаки' })
-  if (present(payload.goalRecords?.bestSingleMatchPerformance)) slides.push({ id: 'records', title: 'Рекорды' })
-  if (present(payload.goalsByTime)) slides.push({ id: 'timing', title: 'Когда забивают в Лиге ИТМО' })
-  if (present(payload.teamRecords)) slides.push({ id: 'teams', title: 'Команды года' })
-  if (present(payload.matchRecords)) slides.push({ id: 'matches', title: 'Матчи года' })
-  if (present(payload.goalkeepersAndSaves)) slides.push({ id: 'keepers', title: 'Вратари' })
-  if (present(payload.discipline)) slides.push({ id: 'discipline', title: 'Дисциплина' })
+  if (present(payload.attack) || present(payload.goalRecords?.bestSingleMatchPerformance)) {
+    slides.push({ id: 'attack', title: 'Герои атаки' })
+  }
+  if (present(payload.goalsByTime) || present(payload.goalRecords?.fastestGoal) || present(payload.goalRecords?.latestGoal)) {
+    slides.push({ id: 'timing', title: 'Когда летят голы' })
+  }
+  if (present(payload.teamRecords) || present(payload.goalkeepersAndSaves)) {
+    slides.push({ id: 'teams', title: 'Команды и «Стена»' })
+  }
+  if (present(payload.matchRecords) || present(payload.discipline)) {
+    slides.push({ id: 'matches', title: 'Матчи и эмоции' })
+  }
   if (present(payload.personal)) slides.push({ id: 'personal', title: 'Твой 2026' })
   slides.push({ id: 'final', title: 'Итоги 2026' })
   return slides

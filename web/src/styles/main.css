@@ -89,7 +89,7 @@
 
 html.recap-lock,
 html.recap-lock body {
-  background: #071226;
+  overflow: hidden;
 }
 
 :root {
