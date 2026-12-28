@@ -13,6 +13,7 @@ import com.studentleague.matches.repository.MatchRepository;
 import com.studentleague.notifications.NotificationEventType;
 import com.studentleague.notifications.NotificationService;
 import com.studentleague.players.repository.PlayerProfileRepository;
+import com.studentleague.recap.RecapCache;
 import com.studentleague.security.CurrentUser;
 import com.studentleague.security.UserPrincipal;
 import com.studentleague.sports.repository.SportRepository;
@@ -87,6 +88,7 @@ public class TournamentService {
     private final TournamentFormatRegistry formatRegistry;
     private final StandingsBoardCache standingsBoardCache;
     private final TournamentRosterGuard tournamentRosterGuard;
+    private final RecapCache recapCache;
 
     public TournamentService(
             TournamentRepository tournamentRepository,
@@ -106,7 +108,8 @@ public class TournamentService {
             NotificationService notificationService,
             TournamentFormatRegistry formatRegistry,
             StandingsBoardCache standingsBoardCache,
-            TournamentRosterGuard tournamentRosterGuard
+            TournamentRosterGuard tournamentRosterGuard,
+            RecapCache recapCache
     ) {
         this.tournamentRepository = tournamentRepository;
         this.tournamentTeamRepository = tournamentTeamRepository;
@@ -126,6 +129,7 @@ public class TournamentService {
         this.formatRegistry = formatRegistry;
         this.standingsBoardCache = standingsBoardCache;
         this.tournamentRosterGuard = tournamentRosterGuard;
+        this.recapCache = recapCache;
     }
 
     @Transactional
@@ -180,7 +184,23 @@ public class TournamentService {
         if (request.format() != null && !request.format().isBlank()) {
             tournament.setFormat(TournamentFormat.normalize(request.format()));
         }
-        return toResponse(tournamentRepository.save(tournament));
+        if (request.excludeFromRecap() != null) {
+            tournament.setExcludeFromRecap(request.excludeFromRecap());
+        }
+        TournamentResponse response = toResponse(tournamentRepository.save(tournament));
+        if (request.excludeFromRecap() != null) {
+            recapCache.clear();
+        }
+        return response;
+    }
+
+    @Transactional
+    public TournamentResponse setRecapExclusion(UUID id, boolean excludeFromRecap) {
+        Tournament tournament = requireTournament(id);
+        tournament.setExcludeFromRecap(excludeFromRecap);
+        TournamentResponse response = toResponse(tournamentRepository.save(tournament));
+        recapCache.clear();
+        return response;
     }
 
     /**
@@ -636,7 +656,7 @@ public class TournamentService {
         return new TournamentResponse(
                 t.getId(), t.getName(), TournamentCopy.storedDescription(t.getDescription()), t.getRegulations(), t.getSportId(), t.getSeasonYear(),
                 t.getStartDate(), t.getEndDate(), t.getStatus(), t.getFormat(), t.getMaxSquadSize(),
-                t.getCreatedAt(), t.getUpdatedAt(), t.getCompetitionStage()
+                t.getCreatedAt(), t.getUpdatedAt(), t.getCompetitionStage(), t.isExcludeFromRecap()
         );
     }
 

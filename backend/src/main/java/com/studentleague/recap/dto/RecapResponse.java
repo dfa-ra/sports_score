@@ -13,6 +13,7 @@ public record RecapResponse(
         RecapMatchRecords matchRecords,
         RecapGoalkeepers goalkeepersAndSaves,
         RecapDiscipline discipline,
+        RecapFunStats funStats,
         RecapPersonal personal
 ) {
     public record RecapSummary(
@@ -47,7 +48,8 @@ public record RecapResponse(
             UUID playerId,
             String playerName,
             String teamName,
-            Integer assists
+            Integer assists,
+            String avatarUrl
     ) {
     }
 
@@ -57,7 +59,8 @@ public record RecapResponse(
             String teamName,
             Integer goals,
             Integer assists,
-            Integer total
+            Integer total,
+            String avatarUrl
     ) {
     }
 
@@ -65,7 +68,9 @@ public record RecapResponse(
             String scorerName,
             String assisterName,
             String teamName,
-            Integer goalsTogether
+            Integer goalsTogether,
+            String scorerAvatarUrl,
+            String assisterAvatarUrl
     ) {
     }
 
@@ -86,7 +91,10 @@ public record RecapResponse(
             Integer homeScore,
             Integer awayScore,
             Integer gameTimeSeconds,
-            Integer period
+            Integer period,
+            String avatarUrl,
+            String homeTeamLogoUrl,
+            String awayTeamLogoUrl
     ) {
     }
 
@@ -99,7 +107,8 @@ public record RecapResponse(
             String awayTeamName,
             Integer homeScore,
             Integer awayScore,
-            Integer goals
+            Integer goals,
+            String avatarUrl
     ) {
     }
 
@@ -132,7 +141,8 @@ public record RecapResponse(
     public record RecapTeamAttack(
             UUID teamId,
             String teamName,
-            Integer goals
+            Integer goals,
+            String logoUrl
     ) {
     }
 
@@ -141,21 +151,24 @@ public record RecapResponse(
             String teamName,
             Double goalsAgainstAverage,
             Integer cleanSheets,
-            Integer matches
+            Integer matches,
+            String logoUrl
     ) {
     }
 
     public record RecapWinStreak(
             UUID teamId,
             String teamName,
-            Integer streak
+            Integer streak,
+            String logoUrl
     ) {
     }
 
     public record RecapMatchRecords(
             RecapMatchScore highestScoringMatch,
             RecapBiggestWin biggestWin,
-            RecapComeback biggestComeback
+            RecapComeback biggestComeback,
+            RecapCommonScore mostCommonScore
     ) {
     }
 
@@ -165,7 +178,9 @@ public record RecapResponse(
             String awayTeamName,
             Integer homeScore,
             Integer awayScore,
-            Integer goals
+            Integer goals,
+            String homeTeamLogoUrl,
+            String awayTeamLogoUrl
     ) {
     }
 
@@ -176,7 +191,9 @@ public record RecapResponse(
             Integer homeScore,
             Integer awayScore,
             Integer goalDifference,
-            String winnerTeamName
+            String winnerTeamName,
+            String homeTeamLogoUrl,
+            String awayTeamLogoUrl
     ) {
     }
 
@@ -188,7 +205,15 @@ public record RecapResponse(
             Integer awayScore,
             Integer deficit,
             String teamName,
-            String result
+            String result,
+            String homeTeamLogoUrl,
+            String awayTeamLogoUrl
+    ) {
+    }
+
+    public record RecapCommonScore(
+            String score,
+            Integer count
     ) {
     }
 
@@ -201,7 +226,8 @@ public record RecapResponse(
             UUID playerId,
             String playerName,
             String teamName,
-            Integer cleanSheets
+            Integer cleanSheets,
+            String avatarUrl
     ) {
     }
 
@@ -229,6 +255,67 @@ public record RecapResponse(
             Double cardsPerMatch,
             Integer matches,
             Integer cards
+    ) {
+    }
+
+    public record RecapFunStats(
+            RecapGoalsPerMatch bestGoalsPerMatch,
+            RecapHatTricks hatTricks,
+            RecapIronMan ironMan,
+            RecapFairPlayTeam fairPlayTeam,
+            RecapHottestDay hottestDay
+    ) {
+    }
+
+    public record RecapGoalsPerMatch(
+            UUID playerId,
+            String playerName,
+            String teamName,
+            String avatarUrl,
+            Integer goals,
+            Integer appearances,
+            Double goalsPerMatch
+    ) {
+    }
+
+    public record RecapHatTricks(
+            Integer total,
+            RecapHatTrickLeader leader
+    ) {
+    }
+
+    public record RecapHatTrickLeader(
+            UUID playerId,
+            String playerName,
+            String teamName,
+            String avatarUrl,
+            Integer count
+    ) {
+    }
+
+    public record RecapIronMan(
+            UUID playerId,
+            String playerName,
+            String teamName,
+            String avatarUrl,
+            Integer matches
+    ) {
+    }
+
+    public record RecapFairPlayTeam(
+            UUID teamId,
+            String teamName,
+            String logoUrl,
+            Integer cards,
+            Integer matches,
+            Double cardsPerMatch
+    ) {
+    }
+
+    public record RecapHottestDay(
+            String date,
+            Integer goals,
+            Integer matches
     ) {
     }
 

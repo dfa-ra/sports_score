@@ -16,5 +16,9 @@ public interface TournamentRepository extends JpaRepository<Tournament, UUID> {
     Page<Tournament> findByStatusAndSportId(TournamentStatus status, UUID sportId, Pageable pageable);
     List<Tournament> findByStatusOrderByStartDateDescCreatedAtDesc(TournamentStatus status);
     List<Tournament> findByStatusInOrderByStartDateDescCreatedAtDesc(Collection<TournamentStatus> statuses);
+
+    List<Tournament> findByStatusInAndExcludeFromRecapFalseOrderByStartDateDescCreatedAtDesc(
+            Collection<TournamentStatus> statuses
+    );
     List<Tournament> findAllByOrderByStartDateDescCreatedAtDesc();
 }

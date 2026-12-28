@@ -15,13 +15,21 @@ import com.studentleague.recap.dto.RecapResponse.RecapBiggestWin;
 import com.studentleague.recap.dto.RecapResponse.RecapCleanSheets;
 import com.studentleague.recap.dto.RecapResponse.RecapCleanestTeam;
 import com.studentleague.recap.dto.RecapResponse.RecapComeback;
+import com.studentleague.recap.dto.RecapResponse.RecapCommonScore;
 import com.studentleague.recap.dto.RecapResponse.RecapContributions;
 import com.studentleague.recap.dto.RecapResponse.RecapDiscipline;
 import com.studentleague.recap.dto.RecapResponse.RecapDuo;
+import com.studentleague.recap.dto.RecapResponse.RecapFairPlayTeam;
+import com.studentleague.recap.dto.RecapResponse.RecapFunStats;
 import com.studentleague.recap.dto.RecapResponse.RecapGoalRecords;
 import com.studentleague.recap.dto.RecapResponse.RecapGoalkeepers;
 import com.studentleague.recap.dto.RecapResponse.RecapGoalsByTime;
+import com.studentleague.recap.dto.RecapResponse.RecapGoalsPerMatch;
+import com.studentleague.recap.dto.RecapResponse.RecapHatTrickLeader;
+import com.studentleague.recap.dto.RecapResponse.RecapHatTricks;
+import com.studentleague.recap.dto.RecapResponse.RecapHottestDay;
 import com.studentleague.recap.dto.RecapResponse.RecapHottestMatch;
+import com.studentleague.recap.dto.RecapResponse.RecapIronMan;
 import com.studentleague.recap.dto.RecapResponse.RecapMatchHaul;
 import com.studentleague.recap.dto.RecapResponse.RecapMatchRecords;
 import com.studentleague.recap.dto.RecapResponse.RecapMatchScore;
@@ -37,6 +45,7 @@ import com.studentleague.recap.dto.RecapResponse.RecapWinStreak;
 import com.studentleague.teams.entity.Team;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -78,12 +87,13 @@ final class RecapCalculator {
         PlayerBook book = tallyPlayers(open, events, lineups);
         RecapSummary summary = summary(played, open, book);
         RecapAttack attack = attack(book, people, clubs, photos);
-        RecapGoalRecords goalRecords = goalRecords(open, events, people, clubs);
+        RecapGoalRecords goalRecords = goalRecords(open, events, people, clubs, photos);
         RecapGoalsByTime goalsByTime = goalsByTime(open, events);
         RecapTeamRecords teamRecords = teamRecords(open, clubs);
         RecapMatchRecords matchRecords = matchRecords(open, events, clubs);
-        RecapGoalkeepers keepers = goalkeepers(open, events, lineups, people, clubs);
+        RecapGoalkeepers keepers = goalkeepers(open, events, lineups, people, clubs, photos);
         RecapDiscipline discipline = discipline(played, events, clubs);
+        RecapFunStats funStats = funStats(open, events, book, people, clubs, photos);
         return new RecapResponse(
                 YEAR,
                 emptySummary(summary) ? null : summary,
@@ -94,6 +104,7 @@ final class RecapCalculator {
                 emptyMatches(matchRecords) ? null : matchRecords,
                 emptyKeepers(keepers) ? null : keepers,
                 emptyDiscipline(discipline) ? null : discipline,
+                emptyFun(funStats) ? null : funStats,
                 null
         );
     }
@@ -104,7 +115,8 @@ final class RecapCalculator {
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, List<MatchLineupPlayer>> lineupsByMatch,
             Map<UUID, PlayerProfile> profiles,
-            Map<UUID, Team> teams
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
     ) {
         if (playerId == null) {
             return null;
@@ -117,7 +129,14 @@ final class RecapCalculator {
         if (tally == null || tally.appearances < 1) {
             return null;
         }
-        RecapMatchHaul best = bestMatchFor(playerId, open, eventsByMatch == null ? Map.of() : eventsByMatch, profiles, teams);
+        RecapMatchHaul best = bestMatchFor(
+                playerId,
+                open,
+                eventsByMatch == null ? Map.of() : eventsByMatch,
+                profiles,
+                teams,
+                avatars == null ? Map.of() : avatars
+        );
         return new RecapPersonal(
                 playerId,
                 playerName(profiles.get(playerId)),
@@ -218,7 +237,8 @@ final class RecapCalculator {
                 assister.playerId,
                 playerName(profiles.get(assister.playerId)),
                 teamName(teams, assister.teamId),
-                assister.assists
+                assister.assists,
+                avatar(avatars, assister.playerId)
         );
 
         PlayerTally contributions = book.players.values().stream()
@@ -234,7 +254,8 @@ final class RecapCalculator {
                 teamName(teams, contributions.teamId),
                 positive(contributions.goals),
                 positive(contributions.assists),
-                contributions.goals + contributions.assists
+                contributions.goals + contributions.assists,
+                avatar(avatars, contributions.playerId)
         );
 
         DuoTally duo = book.duos.values().stream()
@@ -247,7 +268,9 @@ final class RecapCalculator {
                 playerName(profiles.get(duo.scorerId)),
                 playerName(profiles.get(duo.assisterId)),
                 teamName(teams, duo.teamId),
-                duo.goals
+                duo.goals,
+                avatar(avatars, duo.scorerId),
+                avatar(avatars, duo.assisterId)
         );
         return new RecapAttack(scorers, topAssister, topContributions, topDuo);
     }
@@ -256,7 +279,8 @@ final class RecapCalculator {
             List<Match> open,
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, PlayerProfile> profiles,
-            Map<UUID, Team> teams
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
     ) {
         MatchEvent fastest = null;
         Match fastestMatch = null;
@@ -304,7 +328,8 @@ final class RecapCalculator {
                             teamName(teams, match.getAwayTeamId()),
                             match.getHomeScore(),
                             match.getAwayScore(),
-                            entry.getValue()
+                            entry.getValue(),
+                            avatar(avatars, entry.getKey())
                     );
                 }
             }
@@ -313,8 +338,8 @@ final class RecapCalculator {
             haul = null;
         }
         return new RecapGoalRecords(
-                timedGoal(fastest, fastestMatch, profiles, teams),
-                timedGoal(latest, latestMatch, profiles, teams),
+                timedGoal(fastest, fastestMatch, profiles, teams, avatars),
+                timedGoal(latest, latestMatch, profiles, teams, avatars),
                 haul
         );
     }
@@ -323,7 +348,8 @@ final class RecapCalculator {
             MatchEvent event,
             Match match,
             Map<UUID, PlayerProfile> profiles,
-            Map<UUID, Team> teams
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
     ) {
         if (event == null || match == null || event.getPlayerId() == null) {
             return null;
@@ -338,7 +364,10 @@ final class RecapCalculator {
                 match.getHomeScore(),
                 match.getAwayScore(),
                 event.getGameTime(),
-                event.getPeriod()
+                event.getPeriod(),
+                avatar(avatars, event.getPlayerId()),
+                teamLogo(teams, match.getHomeTeamId()),
+                teamLogo(teams, match.getAwayTeamId())
         );
     }
 
@@ -462,7 +491,7 @@ final class RecapCalculator {
                         .thenComparing(row -> teamName(teams, row.teamId), Comparator.nullsLast(String::compareTo)))
                 .orElse(null);
         RecapTeamAttack bestAttack = attack == null ? null : new RecapTeamAttack(
-                attack.teamId, teamName(teams, attack.teamId), attack.goalsFor);
+                attack.teamId, teamName(teams, attack.teamId), attack.goalsFor, teamLogo(teams, attack.teamId));
 
         TeamTally defense = table.values().stream()
                 .filter(row -> row.matches >= 3)
@@ -479,7 +508,8 @@ final class RecapCalculator {
                     teamName(teams, defense.teamId),
                     average,
                     positive(defense.cleanSheets),
-                    defense.matches
+                    defense.matches,
+                    teamLogo(teams, defense.teamId)
             );
         }
 
@@ -489,7 +519,7 @@ final class RecapCalculator {
                         .thenComparing(row -> teamName(teams, row.teamId), Comparator.nullsLast(String::compareTo)))
                 .orElse(null);
         RecapWinStreak longest = streak == null ? null : new RecapWinStreak(
-                streak.teamId, teamName(teams, streak.teamId), streak.bestStreak);
+                streak.teamId, teamName(teams, streak.teamId), streak.bestStreak, teamLogo(teams, streak.teamId));
         return new RecapTeamRecords(bestAttack, bestDefense, longest);
     }
 
@@ -529,7 +559,9 @@ final class RecapCalculator {
                 teamName(teams, highest.getAwayTeamId()),
                 highest.getHomeScore(),
                 highest.getAwayScore(),
-                highestGoals
+                highestGoals,
+                teamLogo(teams, highest.getHomeTeamId()),
+                teamLogo(teams, highest.getAwayTeamId())
         );
         RecapBiggestWin biggestWin = null;
         if (biggest != null && biggestDiff > 0) {
@@ -541,10 +573,12 @@ final class RecapCalculator {
                     biggest.getHomeScore(),
                     biggest.getAwayScore(),
                     biggestDiff,
-                    teamName(teams, homeWon ? biggest.getHomeTeamId() : biggest.getAwayTeamId())
+                    teamName(teams, homeWon ? biggest.getHomeTeamId() : biggest.getAwayTeamId()),
+                    teamLogo(teams, biggest.getHomeTeamId()),
+                    teamLogo(teams, biggest.getAwayTeamId())
             );
         }
-        return new RecapMatchRecords(highestScoring, biggestWin, comeback);
+        return new RecapMatchRecords(highestScoring, biggestWin, comeback, mostCommonScore(open));
     }
 
     private static Comeback comebackOf(Match match, List<MatchEvent> events, Map<UUID, Team> teams) {
@@ -613,7 +647,9 @@ final class RecapCalculator {
                 match.getAwayScore(),
                 recovered,
                 teamName(teams, teamId),
-                result
+                result,
+                teamLogo(teams, match.getHomeTeamId()),
+                teamLogo(teams, match.getAwayTeamId())
         ));
     }
 
@@ -622,7 +658,8 @@ final class RecapCalculator {
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, List<MatchLineupPlayer>> lineupsByMatch,
             Map<UUID, PlayerProfile> profiles,
-            Map<UUID, Team> teams
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
     ) {
         Map<UUID, Integer> sheets = new HashMap<>();
         Map<UUID, UUID> keeperTeam = new HashMap<>();
@@ -640,7 +677,8 @@ final class RecapCalculator {
                 bestKeeper,
                 playerName(profiles.get(bestKeeper)),
                 teamName(teams, keeperTeam.get(bestKeeper)),
-                sheets.get(bestKeeper)
+                sheets.get(bestKeeper),
+                avatar(avatars, bestKeeper)
         );
         return new RecapGoalkeepers(mostSheets);
     }
@@ -752,12 +790,221 @@ final class RecapCalculator {
         return new RecapDiscipline(positive(yellow), positive(red), hottestMatch, cleanestTeam);
     }
 
+    private static RecapFunStats funStats(
+            List<Match> open,
+            Map<UUID, List<MatchEvent>> eventsByMatch,
+            PlayerBook book,
+            Map<UUID, PlayerProfile> profiles,
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
+    ) {
+        RecapGoalsPerMatch bestRate = bestGoalsPerMatch(book, profiles, teams, avatars);
+        RecapHatTricks hatTricks = hatTricks(open, eventsByMatch, book, profiles, teams, avatars);
+        RecapIronMan ironMan = ironMan(book, profiles, teams, avatars);
+        RecapFairPlayTeam fairPlay = fairPlayTeam(open, eventsByMatch, teams);
+        RecapHottestDay hottestDay = hottestDay(open);
+        return new RecapFunStats(bestRate, hatTricks, ironMan, fairPlay, hottestDay);
+    }
+
+    private static RecapGoalsPerMatch bestGoalsPerMatch(
+            PlayerBook book,
+            Map<UUID, PlayerProfile> profiles,
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
+    ) {
+        PlayerTally best = book.players.values().stream()
+                .filter(tally -> tally.appearances >= 5)
+                .max(Comparator
+                        .comparingDouble((PlayerTally tally) -> tally.goals / (double) tally.appearances)
+                        .thenComparingInt(tally -> tally.goals)
+                        .thenComparingInt(tally -> tally.appearances)
+                        .thenComparing(tally -> playerName(profiles.get(tally.playerId)), Comparator.nullsLast(String::compareTo)))
+                .orElse(null);
+        if (best == null) {
+            return null;
+        }
+        return new RecapGoalsPerMatch(
+                best.playerId,
+                playerName(profiles.get(best.playerId)),
+                teamName(teams, best.teamId),
+                avatar(avatars, best.playerId),
+                best.goals,
+                best.appearances,
+                oneDecimal(best.goals / (double) best.appearances)
+        );
+    }
+
+    private static RecapHatTricks hatTricks(
+            List<Match> open,
+            Map<UUID, List<MatchEvent>> eventsByMatch,
+            PlayerBook book,
+            Map<UUID, PlayerProfile> profiles,
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
+    ) {
+        if (open.isEmpty()) {
+            return null;
+        }
+        Map<UUID, Integer> byPlayer = new HashMap<>();
+        int total = 0;
+        for (Match match : open) {
+            Map<UUID, Integer> goals = new HashMap<>();
+            for (MatchEvent event : eventsByMatch.getOrDefault(match.getId(), List.of())) {
+                if (event.getEventType() != MatchEventType.GOAL || event.getPlayerId() == null || OwnGoals.is(event)) {
+                    continue;
+                }
+                goals.merge(event.getPlayerId(), 1, Integer::sum);
+            }
+            for (Map.Entry<UUID, Integer> entry : goals.entrySet()) {
+                if (entry.getValue() >= 3) {
+                    total++;
+                    byPlayer.merge(entry.getKey(), 1, Integer::sum);
+                }
+            }
+        }
+        RecapHatTrickLeader leader = null;
+        if (total > 0) {
+            UUID bestId = byPlayer.entrySet().stream()
+                    .max(Map.Entry.<UUID, Integer>comparingByValue()
+                            .thenComparing(entry -> playerName(profiles.get(entry.getKey())), Comparator.nullsLast(String::compareTo)))
+                    .map(Map.Entry::getKey)
+                    .orElse(null);
+            if (bestId != null) {
+                PlayerTally tally = book.players.get(bestId);
+                leader = new RecapHatTrickLeader(
+                        bestId,
+                        playerName(profiles.get(bestId)),
+                        teamName(teams, tally == null ? null : tally.teamId),
+                        avatar(avatars, bestId),
+                        byPlayer.get(bestId)
+                );
+            }
+        }
+        return new RecapHatTricks(total, leader);
+    }
+
+    private static RecapIronMan ironMan(
+            PlayerBook book,
+            Map<UUID, PlayerProfile> profiles,
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
+    ) {
+        PlayerTally best = book.players.values().stream()
+                .filter(tally -> tally.appearances > 0)
+                .max(Comparator
+                        .comparingInt((PlayerTally tally) -> tally.appearances)
+                        .thenComparing(tally -> playerName(profiles.get(tally.playerId)), Comparator.nullsLast(String::compareTo)))
+                .orElse(null);
+        if (best == null) {
+            return null;
+        }
+        return new RecapIronMan(
+                best.playerId,
+                playerName(profiles.get(best.playerId)),
+                teamName(teams, best.teamId),
+                avatar(avatars, best.playerId),
+                best.appearances
+        );
+    }
+
+    private static RecapFairPlayTeam fairPlayTeam(
+            List<Match> open,
+            Map<UUID, List<MatchEvent>> eventsByMatch,
+            Map<UUID, Team> teams
+    ) {
+        Map<UUID, TeamTally> table = new HashMap<>();
+        for (Match match : open) {
+            table.computeIfAbsent(match.getHomeTeamId(), TeamTally::new).matches++;
+            table.computeIfAbsent(match.getAwayTeamId(), TeamTally::new).matches++;
+            for (MatchEvent event : eventsByMatch.getOrDefault(match.getId(), List.of())) {
+                if (event.getTeamId() == null) {
+                    continue;
+                }
+                if (event.getEventType() == MatchEventType.YELLOW_CARD || event.getEventType() == MatchEventType.RED_CARD) {
+                    table.computeIfAbsent(event.getTeamId(), TeamTally::new).cards++;
+                }
+            }
+        }
+        TeamTally fairest = table.values().stream()
+                .filter(row -> row.matches >= 5)
+                .min(Comparator
+                        .comparingDouble((TeamTally row) -> row.cards / (double) row.matches)
+                        .thenComparing(Comparator.comparingInt((TeamTally row) -> row.matches).reversed())
+                        .thenComparing(row -> teamName(teams, row.teamId), Comparator.nullsLast(String::compareTo)))
+                .orElse(null);
+        if (fairest == null) {
+            return null;
+        }
+        return new RecapFairPlayTeam(
+                fairest.teamId,
+                teamName(teams, fairest.teamId),
+                teamLogo(teams, fairest.teamId),
+                fairest.cards,
+                fairest.matches,
+                oneDecimal(fairest.cards / (double) fairest.matches)
+        );
+    }
+
+    private static RecapHottestDay hottestDay(List<Match> open) {
+        Map<LocalDate, DayTally> days = new HashMap<>();
+        for (Match match : open) {
+            Instant when = matchTime(match);
+            if (when == null) {
+                continue;
+            }
+            LocalDate date = when.atZone(MOSCOW).toLocalDate();
+            DayTally tally = days.computeIfAbsent(date, ignored -> new DayTally());
+            tally.matches++;
+            tally.goals += match.getHomeScore() + match.getAwayScore();
+        }
+        Map.Entry<LocalDate, DayTally> hottest = days.entrySet().stream()
+                .max(Comparator
+                        .comparingInt((Map.Entry<LocalDate, DayTally> entry) -> entry.getValue().goals)
+                        .thenComparingInt(entry -> entry.getValue().matches)
+                        .thenComparing(Map.Entry::getKey, Comparator.reverseOrder()))
+                .orElse(null);
+        if (hottest == null) {
+            return null;
+        }
+        return new RecapHottestDay(
+                hottest.getKey().toString(),
+                hottest.getValue().goals,
+                hottest.getValue().matches
+        );
+    }
+
+    private static RecapCommonScore mostCommonScore(List<Match> open) {
+        if (open.isEmpty()) {
+            return null;
+        }
+        Map<String, ScoreTally> tallies = new HashMap<>();
+        for (Match match : open) {
+            int high = Math.max(match.getHomeScore(), match.getAwayScore());
+            int low = Math.min(match.getHomeScore(), match.getAwayScore());
+            String score = high + ":" + low;
+            ScoreTally tally = tallies.computeIfAbsent(score, ignored -> new ScoreTally(high, low));
+            tally.count++;
+        }
+        ScoreTally best = tallies.values().stream()
+                .max(Comparator
+                        .comparingInt((ScoreTally tally) -> tally.count)
+                        .thenComparingInt(tally -> tally.high + tally.low)
+                        .thenComparingInt(tally -> tally.high)
+                        .thenComparingInt(tally -> tally.low))
+                .orElse(null);
+        if (best == null) {
+            return null;
+        }
+        return new RecapCommonScore(best.high + ":" + best.low, best.count);
+    }
+
     private static RecapMatchHaul bestMatchFor(
             UUID playerId,
             List<Match> open,
             Map<UUID, List<MatchEvent>> eventsByMatch,
             Map<UUID, PlayerProfile> profiles,
-            Map<UUID, Team> teams
+            Map<UUID, Team> teams,
+            Map<UUID, String> avatars
     ) {
         RecapMatchHaul best = null;
         int bestGoals = 0;
@@ -785,7 +1032,8 @@ final class RecapCalculator {
                         teamName(teams, match.getAwayTeamId()),
                         match.getHomeScore(),
                         match.getAwayScore(),
-                        goals
+                        goals,
+                        avatar(avatars, playerId)
                 );
             }
         }
@@ -889,6 +1137,32 @@ final class RecapCalculator {
         return team.getName();
     }
 
+    static String teamLogo(Map<UUID, Team> teams, UUID teamId) {
+        if (teamId == null) {
+            return null;
+        }
+        Team team = teams.get(teamId);
+        if (team == null || team.getLogoUrl() == null || team.getLogoUrl().isBlank()) {
+            return null;
+        }
+        return team.getLogoUrl().trim();
+    }
+
+    static String avatar(Map<UUID, String> avatars, UUID playerId) {
+        if (playerId == null || avatars == null) {
+            return null;
+        }
+        String url = avatars.get(playerId);
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        return url;
+    }
+
+    private static Double oneDecimal(double value) {
+        return Math.round(value * 10.0) / 10.0;
+    }
+
     static boolean looksLikeGoalkeeper(String position) {
         if (position == null || position.isBlank()) {
             return false;
@@ -935,7 +1209,18 @@ final class RecapCalculator {
     }
 
     private static boolean emptyMatches(RecapMatchRecords records) {
-        return records.highestScoringMatch() == null && records.biggestWin() == null && records.biggestComeback() == null;
+        return records.highestScoringMatch() == null
+                && records.biggestWin() == null
+                && records.biggestComeback() == null
+                && records.mostCommonScore() == null;
+    }
+
+    private static boolean emptyFun(RecapFunStats stats) {
+        return stats.bestGoalsPerMatch() == null
+                && stats.hatTricks() == null
+                && stats.ironMan() == null
+                && stats.fairPlayTeam() == null
+                && stats.hottestDay() == null;
     }
 
     private static boolean emptyKeepers(RecapGoalkeepers records) {
@@ -994,5 +1279,21 @@ final class RecapCalculator {
     }
 
     private record Comeback(int deficit, RecapComeback record) {
+    }
+
+    private static final class DayTally {
+        private int goals;
+        private int matches;
+    }
+
+    private static final class ScoreTally {
+        private final int high;
+        private final int low;
+        private int count;
+
+        private ScoreTally(int high, int low) {
+            this.high = high;
+            this.low = low;
+        }
     }
 }

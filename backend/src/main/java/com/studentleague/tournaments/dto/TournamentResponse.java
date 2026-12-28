@@ -21,6 +21,7 @@ public record TournamentResponse(
         Integer maxSquadSize,
         Instant createdAt,
         Instant updatedAt,
-        CompetitionStage competitionStage
+        CompetitionStage competitionStage,
+        boolean excludeFromRecap
 ) {
 }
