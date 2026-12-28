@@ -133,6 +133,7 @@ class PublicSeoIntegrationTest extends AbstractIntegrationTest {
         expectPreview("/matches", "<title>Игры — Лига ИТМО</title>", "Лига ИТМО: календарь матчей");
         expectPreview("/statistics", "<title>Таблица — Лига ИТМО</title>",
                 "Лига ИТМО: турнирная таблица, результаты, бомбардиры и ассистенты");
+        expectPreview("/recap/2026", "<title>Итоги 2026 — Лига ИТМО</title>", "Итоги сезона 2026 Лиги ИТМО");
 
         mockMvc.perform(get("/api/v1/link-preview").header("X-Preview-Path", "/no-such-page"))
                 .andExpect(status().isNotFound())

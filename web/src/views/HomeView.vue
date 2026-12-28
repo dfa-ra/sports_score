@@ -42,6 +42,9 @@ import { nameForms, registeredName } from '../lib/playerTitle'
 import FitName from '../components/FitName.vue'
 import { scheduleRevision } from '../lib/scheduleRefresh'
 import { tableRouteQuery } from '../lib/tableQuery'
+import { newYearActive } from '../lib/newYear'
+
+const nyActive = computed(() => newYearActive())
 
 const loaded = ref(false)
 const failed = ref(false)
@@ -276,22 +279,25 @@ onUnmounted(() => {
 
 <template>
   <section class="home-v2">
-    <div class="band">
+    <div class="band" :class="{ snow: nyActive }">
+      <div v-if="nyActive" class="snow-dust" aria-hidden="true"></div>
       <div class="container">
         <div v-if="!loaded" class="skeleton sk-hero" aria-hidden="true" />
         <div v-else-if="failed" class="hero-card hero-state" role="alert">
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <p>Не удалось загрузить матчи</p>
           <button class="hv-btn" type="button" @click="load()">Повторить</button>
         </div>
         <div v-else-if="offseason || plainHero" class="hero-card hero-state">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
-          <div>
+          <div class="hero-copy">
             <h1>{{ SITE_NAME }}</h1>
             <div class="acts">
               <RouterLink class="hv-btn" to="/calendar">Игры</RouterLink>
               <RouterLink class="hv-btn ghost" to="/tournaments">Турниры</RouterLink>
             </div>
           </div>
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <div v-if="plainHero && livePreview.length" class="livebar">
             <span class="st live on-dark">Live сейчас</span>
             <RouterLink v-for="match in livePreview" :key="match.id" class="lv" :class="{ paused: match.status === 'PAUSED' }" :to="`/matches/${match.id}`">
@@ -303,7 +309,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="hero-card hero-match" :class="{ 'has-live': livePreview.length }">
           <img class="wm" :src="BRAND_MARK_SRC" alt="" />
-          <div>
+          <div class="hero-copy">
             <p class="eyebrow">Ближайший матч · {{ heroWhen(nextMatch?.scheduledAt, now) }}</p>
             <div class="vs">
               <div class="side">
@@ -325,6 +331,7 @@ onUnmounted(() => {
               <RouterLink class="hv-btn ghost" to="/calendar">Календарь игр</RouterLink>
             </div>
           </div>
+          <RouterLink v-if="nyActive" class="ny-pill" to="/recap/2026">✦ Итоги года 2026 →</RouterLink>
           <div v-if="livePreview.length" class="livebar">
             <span class="st live on-dark">Live сейчас</span>
             <RouterLink v-for="match in livePreview" :key="match.id" class="lv" :class="{ paused: match.status === 'PAUSED' }" :to="`/matches/${match.id}`">
@@ -678,12 +685,47 @@ onUnmounted(() => {
 }
 .container { width: min(1120px, calc(100% - 2rem)); margin: 0 auto; min-width: 0; }
 .band {
-  background:
-    radial-gradient(900px 260px at 92% 0%, rgba(76, 180, 229, 0.22), transparent 70%),
-    var(--navy);
-  padding-top: 0.9rem;
-  padding-bottom: 1.5rem;
+  background: var(--navy);
+  padding-top: 1.15rem;
+  padding-bottom: 1.75rem;
 }
+.band.snow {
+  position: relative;
+  overflow: hidden;
+}
+.snow-dust {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 18%, rgba(232, 246, 255, 0.7), transparent 60%),
+    radial-gradient(1px 1px at 28% 42%, rgba(174, 228, 255, 0.55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 63% 22%, rgba(232, 246, 255, 0.6), transparent 60%),
+    radial-gradient(1px 1px at 81% 58%, rgba(174, 228, 255, 0.5), transparent 60%),
+    radial-gradient(1.2px 1.2px at 47% 74%, rgba(232, 246, 255, 0.45), transparent 60%);
+}
+.ny-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  margin: 0.85rem 0 0;
+  padding: 0.42rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(255, 209, 102, 0.16);
+  border: 1px solid rgba(255, 209, 102, 0.44);
+  color: #ffe599;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  justify-self: start;
+}
+.ny-pill:hover { color: #fff3c4; text-decoration: none; }
+.hero-copy { min-width: 0; }
 .block { padding-top: 1.5rem; }
 .block:last-child { padding-bottom: 0.5rem; }
 .hero-card {
@@ -696,7 +738,34 @@ onUnmounted(() => {
 }
 .hero-state, .hero-match { display: grid; gap: 1.1rem; padding: 2rem 2.2rem; align-items: center; }
 .hero-match.has-live, .hero-state:has(.livebar) { grid-template-columns: 1.25fr 1fr; }
+.hero-match.has-live .ny-pill,
+.hero-state:has(.livebar) .ny-pill { grid-column: 1; }
+.hero-match.has-live .livebar,
+.hero-state:has(.livebar) .livebar { grid-column: 2; grid-row: 1 / span 2; }
 .hero-match:not(.has-live) { min-height: 0; align-items: start; gap: 0; }
+@media (min-width: 768px) {
+  .hero-card:has(.hero-copy):not(:has(.livebar)) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+  }
+  .hero-card:has(.hero-copy):not(:has(.livebar)) .ny-pill {
+    margin: 0;
+    flex: 0 0 auto;
+    padding: 12px 22px;
+    font-size: 14px;
+    background: rgba(4, 24, 68, 0.76);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 209, 102, 0.5);
+  }
+}
+@media (max-width: 767px) {
+  .ny-pill {
+    width: 100%;
+    justify-content: center;
+  }
+}
 .wm { position: absolute; right: -30px; top: -40px; width: 340px; opacity: 0.08; pointer-events: none; }
 .eyebrow { margin: 0; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ice); }
 .eyebrow.muted { color: var(--muted); margin-bottom: 0.6rem; }
@@ -842,11 +911,19 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 .chips::before { content: ""; flex: 0 0 1.7rem; }
 .chips::after { content: ""; flex: 0 0 3.25rem; }
-.chip-label, .tab-label { display: inline-block; max-width: 100%; vertical-align: bottom; }
+.chip-label, .tab-label { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; line-height: 1; }
 .chip, .tabs button {
   flex: 0 0 auto; white-space: nowrap; border: 1px solid var(--line); background: #fff; color: var(--navy);
   border-radius: 999px; padding: 0.45rem 0.85rem; font-family: var(--font-display);
   font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  line-height: 1;
+  padding: 9px 18px 11px;
 }
 .chip.on { background: var(--ice); border-color: var(--ice); }
 .tabs {
@@ -1141,7 +1218,8 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
 }
 @media (max-width: 720px) {
   .container { width: min(1120px, calc(100% - 2 * var(--page-gutter))); }
-  .band { background: #001433; padding: 10px 0; }
+  .band,
+  .home-v2 .band { padding: 14px 0 18px; }
   .block { padding-top: 12px; }
   .hero-card {
     background: #0a2149;
@@ -1153,6 +1231,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
     padding: 12px;
     min-height: 0;
   }
+  .hero-state { padding: 18px 16px; }
   .hero-card.has-live, .hero-card:has(.livebar) { min-height: 0; }
   .wm { width: 140px; opacity: 0.15; right: -8px; top: -18px; }
   .eyebrow { font-size: 11px; font-weight: 700; line-height: 14px; letter-spacing: 0.06em; }
@@ -1297,7 +1376,7 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   .scorer-empty { min-height: calc(5 * 56px); }
   .srow > div { min-width: 0; }
   .srow .nm { display: block; min-width: 0; }
-  .hero-state { padding: 16px; }
+  .hero-state { padding: 18px 16px; }
   .hero-state > div { display: block; min-width: 0; }
   .hero-state h1 {
     position: static;
@@ -1384,7 +1463,9 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   --stat-size: 18px;
 }
 .home-v2 .container { width: min(1120px, calc(100% - 32px)); }
-.home-v2 .band { padding-bottom: 0; }
+@media (min-width: 721px) {
+  .home-v2 .band { padding-bottom: 1.75rem; }
+}
 .home-v2 .block { padding-top: var(--block-gap); }
 .home-v2 .card { border-radius: var(--card-radius); }
 .home-v2 .section-title { margin: 0 0 12px; }
@@ -1406,8 +1487,31 @@ h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing:
   line-height: 1.1;
 }
 .home-v2 .sk-stats { border-radius: var(--card-radius); }
-.home-v2 .matches-card .chips::before { flex-basis: var(--card-pad); }
-.home-v2 .matches-card .chips { scroll-padding-inline-start: var(--card-pad); }
+.home-v2 .matches-card .filters {
+  height: auto;
+  padding: var(--card-pad) 0;
+  display: block;
+}
+.home-v2 .matches-card .chips {
+  padding: 0;
+  align-items: center;
+  scroll-padding-inline-start: var(--card-pad);
+}
+.home-v2 .matches-card .chips::before {
+  content: none;
+  display: none;
+  flex: 0 0 0;
+}
+.home-v2 .matches-card .chip:first-of-type { margin-inline-start: var(--card-pad); }
+.home-v2 .matches-card .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 0;
+  line-height: 1;
+  padding: 9px 18px 11px;
+}
 .home-v2 .home-feed .feed-cards {
   padding-left: var(--card-pad);
   scroll-padding-inline: var(--card-pad);
