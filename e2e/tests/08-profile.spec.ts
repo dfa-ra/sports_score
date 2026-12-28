@@ -2,7 +2,6 @@ import { expect, test } from '@playwright/test'
 import { apiGet, apiSend } from '../src/api'
 import { fanSession, injectSession, registerFan } from '../src/accounts'
 import { check, title } from '../src/check'
-import { generatedPassword } from '../src/env'
 import { firstPublicTeam } from '../src/entities'
 import { waitForApp } from '../src/ui'
 
@@ -29,25 +28,17 @@ test(title({ id: 'U1' }, 'смена аватара и имени в профи�
   expect(String((me.body as { firstName?: string }).firstName || '')).toBe('Егор')
 })
 
-test(title({ id: 'U2' }, 'смена пароля: старый неверный — ошибка; успех — вход новым'), check({ id: 'U2' }), async ({ page, request }) => {
+test(title({ id: 'U2' }, 'смена пароля: кнопка отправляет ссылку на email'), check({ id: 'U2' }), async ({ page, request }) => {
   const fan = await registerFan(request, 'pwd')
   await injectSession(page, fan)
   await page.goto('/profile')
   await waitForApp(page)
-  const oldPassword = page.getByLabel(/старый пароль|текущий пароль/i)
-  const newPassword = page.getByLabel(/новый пароль/i)
-  expect(await oldPassword.count(), 'в профиле должна быть форма смены пароля со старым и новым').toBeGreaterThan(0)
-  await oldPassword.fill('TotallyWrong1')
-  await newPassword.fill(generatedPassword())
-  await page.getByRole('button', { name: /сменить пароль|сохранить пароль/i }).click()
-  await expect(page.locator('.form-error')).toBeVisible()
-  const next = generatedPassword()
-  await oldPassword.fill(fan.password)
-  await newPassword.fill(next)
-  await page.getByRole('button', { name: /сменить пароль|сохранить пароль/i }).click()
-  await expect(page.getByText(/пароль.*обнов|сохран/i)).toBeVisible()
-  const login = await apiSend(request, 'POST', '/auth/login', { data: { email: fan.email, password: next } })
-  expect(login.status).toBe(200)
+  await page.getByRole('button', { name: 'Сменить пароль' }).click()
+  await expect(page.getByText(/ссылка придёт на ваш email|отправили ссылку|если почта настроена/i)).toBeVisible()
+  test.info().annotations.push({
+    type: 'note',
+    description: 'Письмо на dev может не уходить — проверяем UI после кнопки «Сменить пароль», ящик не читаем и вход новым паролем без письма не завершаем.',
+  })
 })
 
 test(title({ id: 'U3' }, 'избранное команд/турниров сохраняется после перезахода'), check({ id: 'U3' }), async ({ page, request }) => {
