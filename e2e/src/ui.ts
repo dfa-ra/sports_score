@@ -1,7 +1,9 @@
 import { expect, type Page } from '@playwright/test'
+import { dismissNewYearSplash, skipNewYearSplash } from './newYearSplash'
 
 export async function waitForApp(page: Page) {
   await page.locator('#app').waitFor({ state: 'visible' })
+  await dismissNewYearSplash(page)
   await page.waitForFunction(() => {
     const main = document.querySelector('main')
     return !!main && (main.textContent || '').trim().length > 0
@@ -17,6 +19,7 @@ export async function open(page: Page, path: string) {
       failed5xx.push(`${response.status()} ${response.url()}`)
     }
   })
+  await skipNewYearSplash(page)
   const response = await page.goto(path, { waitUntil: 'domcontentloaded' })
   await waitForApp(page)
   return { response, errors, failed5xx }

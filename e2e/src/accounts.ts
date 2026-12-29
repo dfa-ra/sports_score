@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { apiGet, apiPath, apiSend, asRecord } from './api'
+import { NY_SPLASH_KEY } from './newYearSplash'
 import {
   accounts,
   generatedPassword,
@@ -150,14 +151,15 @@ export async function injectSession(page: Page, session: Session): Promise<void>
     refresh: session.refreshToken,
     user: JSON.stringify(session.user),
   }
-  await page.addInitScript(({ access, refresh, user }) => {
+  await page.addInitScript(({ access, refresh, user, splashKey }) => {
     localStorage.setItem('sl_access', access)
     localStorage.setItem('sl_refresh', refresh)
     localStorage.setItem('sl_user', user)
+    localStorage.setItem(splashKey, '1')
     sessionStorage.setItem('sl_access', access)
     sessionStorage.setItem('sl_refresh', refresh)
     sessionStorage.setItem('sl_user', user)
-  }, payload)
+  }, { ...payload, splashKey: NY_SPLASH_KEY })
 }
 
 export { PIXEL_PNG }
