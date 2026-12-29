@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import { assertNotProduction, resolveBaseUrl } from './src/env'
+import { newYearSplashStorageState } from './src/newYearSplash'
 
 const baseURL = resolveBaseUrl()
 assertNotProduction(baseURL)
@@ -27,6 +28,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
     ignoreHTTPSErrors: true,
+    storageState: newYearSplashStorageState(baseURL),
   },
   projects: [
     {
