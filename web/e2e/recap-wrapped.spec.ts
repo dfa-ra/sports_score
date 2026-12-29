@@ -12,7 +12,7 @@ const recap = {
     ],
     topAssister: { playerName: 'Петров Никита', teamName: 'Физтех', assists: 12 },
     topGoalContributions: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, assists: 6, total: 24 },
-    topDuo: { scorerName: 'Смирнов Иван', assisterName: 'Петров Никита', teamName: 'Физтех', goalsTogether: 9 },
+    topDuo: { scorerName: 'Александров Константин', assisterName: 'Николаев Владислав', teamName: 'Физтех', goalsTogether: 9 },
   },
   goalRecords: {
     fastestGoal: {
@@ -181,6 +181,33 @@ async function slide6CopyFits(page: Page) {
   await copyFits(page, '.bento-tile .bento-who span', { allowEllipsis: true })
 }
 
+async function namesWrapByWords(page: Page, selector: string) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el)
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim()
+    const words = text.split(' ').filter(Boolean)
+    const fontSize = parseFloat(style.fontSize) || 12
+    const lineHeight = Number.isFinite(parseFloat(style.lineHeight)) ? parseFloat(style.lineHeight) : fontSize * 1.2
+    const lines = lineHeight > 0 ? el.clientHeight / lineHeight : 1
+    const slot = el.closest('.bento-who, .who, .step') || el
+    return {
+      text,
+      words: words.length,
+      lines,
+      width: slot.clientWidth,
+      wordBreak: style.wordBreak,
+      wrap: style.overflowWrap,
+    }
+  }))
+  for (const row of rows) {
+    expect(row.wrap, row.text).not.toBe('anywhere')
+    expect(row.wordBreak, row.text).toBe('normal')
+    expect(row.width, row.text).toBeGreaterThanOrEqual(60)
+    expect(row.lines, row.text).toBeLessThanOrEqual(2.4)
+    if (row.words >= 2) expect(row.lines, row.text).toBeLessThanOrEqual(row.words + 0.4)
+  }
+}
+
 async function noPageScroll(page: Page) {
   const box = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,
@@ -295,6 +322,7 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(unitAlign).toBe('flex-end')
       await boxesFit(page, '.body.character, .bento-tile')
       await slide6CopyFits(page)
+      await namesWrapByWords(page, '.bento-who b, .bento-who span')
       await childFits(page, '.bento-tile.hot-bar', '.bento-num')
       await childFits(page, '.bento-tile.hot-bar', '.bento-unit')
       await childFits(page, '.bento-tile.sniper', '.bento-who span')
@@ -457,6 +485,19 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await page.mouse.click(width - 20, 400)
       await expect(page.getByRole('heading', { name: title })).toBeVisible()
       await noPageScroll(page)
+      if (title === 'Герои атаки 2026' && width === 320) {
+        await expect(page.locator('.duo-chip')).toContainText('Александров Константин')
+        await expect(page.locator('.duo-chip')).toContainText('Николаев Владислав')
+        const duoAvatar = await page.locator('.duo-chip .player-avatar').first().evaluate((el) => {
+          const box = el.getBoundingClientRect()
+          return { w: box.width, h: box.height }
+        })
+        expect(duoAvatar.w).toBeLessThanOrEqual(33)
+        expect(duoAvatar.h).toBeLessThanOrEqual(33)
+        await namesWrapByWords(page, '.person-chip .who b, .step b')
+        await noPageScroll(page)
+        await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_wrap_320.png', fullPage: true })
+      }
       if (title === 'Валидол и характер 2026') {
         await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
         await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
@@ -480,6 +521,7 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
         expect(size).toBe('52px')
         await copyFits(page, '.bento-tile .bento-tag')
         await slide6CopyFits(page)
+        if (width === 320) await namesWrapByWords(page, '.bento-who b, .bento-who span')
         await noPageScroll(page)
         await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_clamp_${width}.png`, fullPage: true })
       }

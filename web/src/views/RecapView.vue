@@ -104,6 +104,7 @@ const commonScore = computed(() => recapCommonScoreLine(payload.value?.matchReco
 const goldSize = computed(() => (wide.value ? 88 : 64))
 const sideSize = computed(() => (wide.value ? 72 : 52))
 const chipSize = computed(() => (wide.value ? 40 : 32))
+const duoChipSize = computed(() => (wide.value ? 40 : 32))
 const bentoFace = computed(() => (wide.value ? 36 : 28))
 const showCharacter = computed(() => recapHasCharacter(payload.value))
 const characterLayout = computed(() => recapCharacterLayout(payload.value))
@@ -429,14 +430,14 @@ onUnmounted(() => {
                     :name="payload.attack.topDuo.scorerName"
                     :first-name="person(payload.attack.topDuo.scorerName).firstName"
                     :last-name="person(payload.attack.topDuo.scorerName).lastName"
-                    :size="chipSize"
+                    :size="duoChipSize"
                   />
                   <PlayerAvatar
                     :src="payload.attack.topDuo.assisterAvatarUrl"
                     :name="payload.attack.topDuo.assisterName"
                     :first-name="person(payload.attack.topDuo.assisterName).firstName"
                     :last-name="person(payload.attack.topDuo.assisterName).lastName"
-                    :size="chipSize"
+                    :size="duoChipSize"
                   />
                 </div>
                 <div class="who">
@@ -1059,6 +1060,20 @@ h1 {
 }
 .person-chip.timed { grid-template-columns: auto minmax(0, 1fr); }
 .person-chip .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.person-chip .who b,
+.step b,
+.bento-who b,
+.bento-who span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  hyphens: manual;
+  line-height: 1.2;
+}
 .person-chip .who em {
   font-family: var(--font-display);
   font-size: 1.15rem;
@@ -1093,8 +1108,8 @@ h1 {
   min-width: 0;
   gap: 4px;
 }
-.step b, .step span { overflow-wrap: break-word; }
-.step b { color: #fff; font-size: 0.82rem; line-height: 1.2; }
+.step span { overflow-wrap: break-word; }
+.step b { color: #fff; font-size: 0.82rem; }
 .step span { color: #d5e6f5; font-size: 0.68rem; }
 .step .meta { color: #9db8d4; }
 .step .rank {
@@ -1409,21 +1424,13 @@ h1 {
 .bento-who {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   gap: 1px;
   min-width: 0;
 }
-.bento-who b {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.bento-who b,
 .bento-who span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  white-space: normal;
-  line-height: 1.2;
+  min-width: 0;
 }
 .glass .bento-num,
 .bento-num {
@@ -1591,6 +1598,20 @@ h1 {
 }
 @media (max-width: 360px) {
   .bento-right { grid-template-columns: 1fr; }
+  .side-cards { grid-template-columns: 1fr; }
+  .duo-chip {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "duo num"
+      "who who";
+  }
+  .duo-chip .duo { grid-area: duo; }
+  .duo-chip .who { grid-area: who; min-width: 60px; }
+  .duo-chip > em { grid-area: num; }
+  .duo-chip :deep(.player-avatar) {
+    width: 32px;
+    height: 32px;
+  }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }
