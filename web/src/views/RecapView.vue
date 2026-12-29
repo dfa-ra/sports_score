@@ -31,10 +31,12 @@ import {
   recapNameParts,
   recapRateLabel,
   recapSameMatch,
+  recapNb,
   recapScore,
   recapScorerMeta,
   recapSlides,
   recapSniperCaption,
+  recapStatBits,
   recapSniperMeta,
   recapSniperValue,
   recapTeamsLine,
@@ -91,9 +93,9 @@ const finalLine = computed(() => {
   const matches = recapFinite(summary.matchesPlayed)
   const goals = recapFinite(summary.goals)
   const teams = recapFinite(summary.teams)
-  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
-  if (goals != null) parts.push(`${goals} ${countLabel(goals, 'гол', 'гола', 'голов')}`)
-  if (teams != null) parts.push(`${teams} ${countLabel(teams, 'команда', 'команды', 'команд')}`)
+  if (matches != null) parts.push(recapNb(matches, countLabel(matches, 'матч', 'матча', 'матчей')))
+  if (goals != null) parts.push(recapNb(goals, countLabel(goals, 'гол', 'гола', 'голов')))
+  if (teams != null) parts.push(recapNb(teams, countLabel(teams, 'команда', 'команды', 'команд')))
   return parts.join(' · ')
 })
 const mergedWin = computed(() => recapSameMatch(
@@ -343,7 +345,12 @@ onUnmounted(() => {
                 <span class="rank">#2</span>
                 <b>{{ scorer2.playerName }}</b>
                 <span v-if="scorer2.teamName">{{ scorer2.teamName }}</span>
-                <span v-if="recapScorerMeta(scorer2)" class="meta">{{ recapScorerMeta(scorer2) }}</span>
+                <span v-if="recapScorerMeta(scorer2)" class="meta stat-line">
+                  <template v-for="(bit, i) in recapStatBits(recapScorerMeta(scorer2))" :key="bit">
+                    <span v-if="i > 0" class="stat-sep"> · </span>
+                    <span class="stat-bit">{{ bit }}</span>
+                  </template>
+                </span>
                 <strong v-if="recapFinite(scorer2.goals) != null" class="haul">{{ recapFinite(scorer2.goals) }}</strong>
                 <i class="riser" />
               </div>
@@ -358,7 +365,12 @@ onUnmounted(() => {
                 <span class="rank">★ #1</span>
                 <b>{{ scorer1.playerName }}</b>
                 <span v-if="scorer1.teamName">{{ scorer1.teamName }}</span>
-                <span v-if="recapScorerMeta(scorer1)" class="meta">{{ recapScorerMeta(scorer1) }}</span>
+                <span v-if="recapScorerMeta(scorer1)" class="meta stat-line">
+                  <template v-for="(bit, i) in recapStatBits(recapScorerMeta(scorer1))" :key="bit">
+                    <span v-if="i > 0" class="stat-sep"> · </span>
+                    <span class="stat-bit">{{ bit }}</span>
+                  </template>
+                </span>
                 <strong v-if="recapFinite(scorer1.goals) != null" class="haul">{{ recapFinite(scorer1.goals) }}</strong>
                 <i class="riser" />
               </div>
@@ -373,7 +385,12 @@ onUnmounted(() => {
                 <span class="rank">#3</span>
                 <b>{{ scorer3.playerName }}</b>
                 <span v-if="scorer3.teamName">{{ scorer3.teamName }}</span>
-                <span v-if="recapScorerMeta(scorer3)" class="meta">{{ recapScorerMeta(scorer3) }}</span>
+                <span v-if="recapScorerMeta(scorer3)" class="meta stat-line">
+                  <template v-for="(bit, i) in recapStatBits(recapScorerMeta(scorer3))" :key="bit">
+                    <span v-if="i > 0" class="stat-sep"> · </span>
+                    <span class="stat-bit">{{ bit }}</span>
+                  </template>
+                </span>
                 <strong v-if="recapFinite(scorer3.goals) != null" class="haul">{{ recapFinite(scorer3.goals) }}</strong>
                 <i class="riser" />
               </div>
@@ -442,7 +459,8 @@ onUnmounted(() => {
                 </div>
                 <div class="who">
                   <span>Связка года</span>
-                  <b>{{ payload.attack.topDuo.scorerName }} и {{ payload.attack.topDuo.assisterName }}</b>
+                  <b v-if="payload.attack.topDuo.scorerName" class="duo-name">{{ payload.attack.topDuo.scorerName }}</b>
+                  <b v-if="payload.attack.topDuo.assisterName" class="duo-name">{{ payload.attack.topDuo.assisterName }}</b>
                 </div>
                 <em v-if="recapFinite(payload.attack.topDuo.goalsTogether) != null">{{ recapFinite(payload.attack.topDuo.goalsTogether) }}</em>
               </div>
@@ -471,8 +489,8 @@ onUnmounted(() => {
                 <i class="h2" :style="{ flexGrow: recapFinite(payload?.goalsByTime?.secondHalfShare) || 0 }" />
               </div>
               <div class="half-legend">
-                <span v-if="payload?.goalsByTime?.firstHalfShare != null">1-й тайм {{ payload.goalsByTime.firstHalfShare }}%</span>
-                <span v-if="payload?.goalsByTime?.secondHalfShare != null">2-й тайм {{ payload.goalsByTime.secondHalfShare }}%</span>
+                <span v-if="payload?.goalsByTime?.firstHalfShare != null" class="stat-bit">{{ recapNb(recapNb('1-й', 'тайм'), `${payload.goalsByTime.firstHalfShare}%`) }}</span>
+                <span v-if="payload?.goalsByTime?.secondHalfShare != null" class="stat-bit">{{ recapNb(recapNb('2-й', 'тайм'), `${payload.goalsByTime.secondHalfShare}%`) }}</span>
               </div>
               <p v-if="payload?.goalsByTime?.mostProductiveBucket" class="peak-line">
                 🔥 Пик голов — {{ payload.goalsByTime.mostProductiveBucket.label }}
@@ -536,7 +554,7 @@ onUnmounted(() => {
               <div class="who">
                 <span>🧱 Лучшая оборона</span>
                 <b>{{ payload.teamRecords.bestDefense.teamName }}</b>
-                <span v-if="recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage)">{{ recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage) }} за матч</span>
+                <span v-if="recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage)" class="stat-bit">{{ recapNb(recapRateLabel(payload.teamRecords.bestDefense.goalsAgainstAverage), recapNb('за', 'матч')) }}</span>
               </div>
             </div>
             <div v-if="payload?.teamRecords?.longestWinStreak" class="glass person-chip">
@@ -682,7 +700,12 @@ onUnmounted(() => {
                         />
                         <div class="bento-who">
                           <b>{{ sniper.playerName }}</b>
-                          <span v-if="recapSniperMeta(sniper)">{{ recapSniperMeta(sniper) }}</span>
+                          <span v-if="recapSniperMeta(sniper)" class="stat-line">
+                            <template v-for="(bit, i) in recapStatBits(recapSniperMeta(sniper))" :key="bit">
+                              <span v-if="i > 0" class="stat-sep"> · </span>
+                              <span :class="bit.includes(' ') ? undefined : 'stat-bit'">{{ bit }}</span>
+                            </template>
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -742,7 +765,7 @@ onUnmounted(() => {
                         <TeamCrest :src="fairPlay.logoUrl" :name="fairPlay.teamName" :size="bentoFace" />
                         <div class="bento-who">
                           <b>{{ fairPlay.teamName }}</b>
-                          <span v-if="recapFairPlaySub(fairPlay)">{{ recapFairPlaySub(fairPlay) }}</span>
+                          <span v-if="recapFairPlaySub(fairPlay)" class="stat-bit">{{ recapFairPlaySub(fairPlay) }}</span>
                         </div>
                       </div>
                     </div>
@@ -752,7 +775,12 @@ onUnmounted(() => {
               <div v-if="characterLayout.hotBar && hotDay" class="glass bento-tile hot-bar">
                 <div class="bento-who">
                   <span class="bento-tag">📅 Самый горячий игровой день</span>
-                  <b v-if="recapHotDayLine(hotDay)">{{ recapHotDayLine(hotDay) }}</b>
+                  <b v-if="recapHotDayLine(hotDay)" class="stat-line">
+                    <template v-for="(bit, i) in recapStatBits(recapHotDayLine(hotDay))" :key="bit">
+                      <span v-if="i > 0" class="stat-sep"> · </span>
+                      <span :class="bit.includes(' ') ? undefined : 'stat-bit'">{{ bit }}</span>
+                    </template>
+                  </b>
                 </div>
                 <div v-if="hotDayGoals != null" class="bento-stat">
                   <em class="bento-num ice">{{ hotDayGoals }}</em>
@@ -1060,19 +1088,31 @@ h1 {
 }
 .person-chip.timed { grid-template-columns: auto minmax(0, 1fr); }
 .person-chip .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.person-chip .who b,
+.person-chip .who b:not(.duo-name),
 .step b,
-.bento-who b,
-.bento-who span {
+.bento-who b:not(.stat-line),
+.bento-who > span:not(.stat-line):not(.stat-bit) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  max-width: 100%;
+  min-width: 0;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
   hyphens: manual;
   line-height: 1.2;
+}
+.duo-chip .duo-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 .person-chip .who em {
   font-family: var(--font-display);
@@ -1093,10 +1133,12 @@ h1 {
 }
 .podium {
   display: grid;
-  grid-template-columns: 1fr 1.18fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1fr);
   align-items: end;
   gap: 8px;
   min-width: 0;
+  max-width: 100%;
+  width: 100%;
   margin-top: 4px;
 }
 .podium.solo { grid-template-columns: minmax(0, 1fr); justify-items: center; }
@@ -1106,12 +1148,43 @@ h1 {
   align-items: center;
   text-align: center;
   min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
   gap: 4px;
 }
-.step span { overflow-wrap: break-word; }
-.step b { color: #fff; font-size: 0.82rem; }
-.step span { color: #d5e6f5; font-size: 0.68rem; }
-.step .meta { color: #9db8d4; }
+.step b {
+  color: #fff;
+  font-size: 0.82rem;
+  align-self: stretch;
+  max-width: 100%;
+}
+.stat-line {
+  max-width: 100%;
+  min-width: 0;
+}
+.stat-bit { white-space: nowrap; }
+.stat-sep { white-space: normal; }
+.bento-who .stat-line {
+  display: block;
+  overflow: hidden;
+  line-height: 1.2;
+  max-height: calc(1.2em * 2);
+}
+.step span {
+  color: #d5e6f5;
+  font-size: 0.68rem;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.step .meta {
+  color: #9db8d4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+}
 .step .rank {
   color: #ffe599;
   font-weight: 800;
@@ -1370,6 +1443,7 @@ h1 {
   font-size: 0.68rem;
   line-height: 1.2;
   overflow: hidden;
+  flex-shrink: 0;
   min-width: 0;
   max-height: none;
   white-space: normal;
@@ -1413,6 +1487,7 @@ h1 {
   align-items: flex-start;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
 }
 .bento-face {
   display: flex;
@@ -1596,8 +1671,7 @@ h1 {
     text-align: right;
   }
 }
-@media (max-width: 360px) {
-  .bento-right { grid-template-columns: 1fr; }
+@media (max-width: 400px) {
   .side-cards { grid-template-columns: 1fr; }
   .duo-chip {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1612,6 +1686,9 @@ h1 {
     width: 32px;
     height: 32px;
   }
+}
+@media (max-width: 360px) {
+  .bento-right { grid-template-columns: 1fr; }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }

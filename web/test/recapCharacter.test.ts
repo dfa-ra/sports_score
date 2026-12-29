@@ -11,6 +11,7 @@ import {
   recapHatTricksTag,
   recapHatTricksValue,
   recapHotDayCaption,
+  recapNb,
   recapHotDayLine,
   recapIronManCaption,
   recapSniperCaption,
@@ -124,28 +125,34 @@ test('slide 6 unit captions follow Russian plural forms including 11–14', () =
 })
 
 test('slide 6 numbers are personal values with unit captions', () => {
-  assert.equal(recapClutchCaption(68), 'голов в последние 2 минуты')
-  assert.equal(recapClutchCaption(1), 'гол в последние 2 минуты')
-  assert.equal(recapClutchCaption(3), 'гола в последние 2 минуты')
+  assert.equal(recapClutchCaption(68), `голов в последние ${recapNb(2, 'минуты')}`)
+  assert.equal(recapClutchCaption(1), `гол в последние ${recapNb(2, 'минуты')}`)
+  assert.equal(recapClutchCaption(3), `гола в последние ${recapNb(2, 'минуты')}`)
   assert.equal(recapSniperValue(full.funStats?.bestGoalsPerMatch), '3,2')
-  assert.equal(recapSniperCaption(), 'гола за матч')
-  assert.equal(recapSniperMeta(full.funStats?.bestGoalsPerMatch), 'ПИК · 19 голов за 6 игр')
+  assert.equal(recapSniperCaption(), recapNb('гола за', 'матч'))
+  assert.equal(
+    recapSniperMeta(full.funStats?.bestGoalsPerMatch),
+    `ПИК · ${recapNb(19, 'голов')} за ${recapNb(6, 'игр')}`,
+  )
   assert.equal(recapHatTricksValue(full.funStats?.hatTricks), '3')
   assert.equal(recapHatTricksCaption(full.funStats?.hatTricks), 'хет-трика')
-  assert.equal(recapHatTricksTag(full.funStats?.hatTricks), '🎯 Хет-трики года · всего 40')
+  assert.equal(recapHatTricksTag(full.funStats?.hatTricks), `🎯 Хет-трики года · ${recapNb('всего', 40)}`)
   assert.equal(recapHatTricksValue({ total: 40, leader: null }), '40')
-  assert.equal(recapHatTricksCaption({ total: 40, leader: null }), 'хет-триков за сезон')
+  assert.equal(recapHatTricksCaption({ total: 40, leader: null }), `хет-триков ${recapNb('за', 'сезон')}`)
   assert.equal(recapHatTricksTag({ total: 40, leader: null }), '🎯 Хет-трики года')
   assert.equal(recapIronManCaption(9), 'матчей')
   assert.equal(recapIronManCaption(1), 'матч')
   assert.equal(recapIronManCaption(3), 'матча')
   assert.equal(recapFairPlayValue(full.funStats?.fairPlayTeam), '0')
   assert.equal(recapFairPlayCaption(full.funStats?.fairPlayTeam), 'карточек')
-  assert.equal(recapFairPlaySub(full.funStats?.fairPlayTeam), 'за 6 матчей')
+  assert.equal(recapFairPlaySub(full.funStats?.fairPlayTeam), recapNb('за', recapNb(6, 'матчей')))
   assert.equal(recapFairPlayValue({ teamName: 'Кронверк', cardsPerMatch: 0 }), '')
-  assert.equal(recapHotDayCaption(84), 'гола за день')
-  assert.equal(recapHotDayCaption(1), 'гол за день')
-  assert.equal(recapHotDayCaption(5), 'голов за день')
-  assert.equal(recapHotDayLine(full.funStats?.hottestDay), '1 ноя · 13 матчей')
-  assert.equal(recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }), '2 карточки за 12 матчей · 0,2 за матч')
+  assert.equal(recapHotDayCaption(84), `гола ${recapNb('за', 'день')}`)
+  assert.equal(recapHotDayCaption(1), `гол ${recapNb('за', 'день')}`)
+  assert.equal(recapHotDayCaption(5), `голов ${recapNb('за', 'день')}`)
+  assert.equal(recapHotDayLine(full.funStats?.hottestDay), `${recapNb(1, 'ноя')} · ${recapNb(13, 'матчей')}`)
+  assert.equal(
+    recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }),
+    `${recapNb(2, 'карточки')} за ${recapNb(12, 'матчей')} · ${recapNb('0,2', recapNb('за', 'матч'))}`,
+  )
 })

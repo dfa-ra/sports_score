@@ -178,7 +178,7 @@ async function copyFits(page: Page, selector: string, opts?: { allowEllipsis?: b
 
 async function slide6CopyFits(page: Page) {
   await copyFits(page, '.bento-tile .bento-tag, .bento-hero .bento-tag', { allowEllipsis: true })
-  await copyFits(page, '.bento-tile .bento-who span', { allowEllipsis: true })
+  await copyFits(page, '.bento-tile .bento-who > span', { allowEllipsis: true })
 }
 
 async function namesWrapByWords(page: Page, selector: string) {
@@ -297,8 +297,8 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       await expect(page.getByText('Снайпер (г/матч)')).toHaveCount(0)
       await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
       await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
-      await expect(page.locator('.bento-tile.sniper .bento-who span')).toHaveText('ПИК · 19 голов за 6 игр')
-      await copyFits(page, '.bento-tile.sniper .bento-who span')
+      await expect(page.locator('.bento-tile.sniper .bento-who > span')).toHaveText('ПИК · 19 голов за 6 игр')
+      await copyFits(page, '.bento-tile.sniper .bento-who > span')
       await expect(page.locator('.bento-tile.ironMan')).toContainText('Конькобежец')
       await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
       await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
@@ -322,10 +322,10 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(unitAlign).toBe('flex-end')
       await boxesFit(page, '.body.character, .bento-tile')
       await slide6CopyFits(page)
-      await namesWrapByWords(page, '.bento-who b, .bento-who span')
+      await namesWrapByWords(page, '.bento-who > b:not(.stat-line), .bento-who > span:not(.stat-line)')
       await childFits(page, '.bento-tile.hot-bar', '.bento-num')
       await childFits(page, '.bento-tile.hot-bar', '.bento-unit')
-      await childFits(page, '.bento-tile.sniper', '.bento-who span')
+      await childFits(page, '.bento-tile.sniper', '.bento-who > span')
       await childFits(page, '.bento-tile.hatTricks', '.bento-unit')
       await childFits(page, '.bento-tile.fairPlay', '.bento-unit')
       const rows = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateRows)
@@ -485,18 +485,37 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await page.mouse.click(width - 20, 400)
       await expect(page.getByRole('heading', { name: title })).toBeVisible()
       await noPageScroll(page)
-      if (title === 'Герои атаки 2026' && width === 320) {
-        await expect(page.locator('.duo-chip')).toContainText('Александров Константин')
-        await expect(page.locator('.duo-chip')).toContainText('Николаев Владислав')
-        const duoAvatar = await page.locator('.duo-chip .player-avatar').first().evaluate((el) => {
+      if (title === 'Герои атаки 2026') {
+        const names = page.locator('.duo-chip .duo-name')
+        await expect(names).toHaveCount(2)
+        await expect(names.nth(0)).toHaveText('Александров Константин')
+        await expect(names.nth(1)).toHaveText('Николаев Владислав')
+        const duoVis = await names.evaluateAll((els) => els.map((el) => {
           const box = el.getBoundingClientRect()
-          return { w: box.width, h: box.height }
-        })
-        expect(duoAvatar.w).toBeLessThanOrEqual(33)
-        expect(duoAvatar.h).toBeLessThanOrEqual(33)
-        await namesWrapByWords(page, '.person-chip .who b, .step b')
-        await noPageScroll(page)
-        await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_wrap_320.png', fullPage: true })
+          return { text: (el.textContent || '').trim(), h: box.height, w: box.width }
+        }))
+        expect(duoVis[0]?.h).toBeGreaterThan(8)
+        expect(duoVis[1]?.h).toBeGreaterThan(8)
+        expect(duoVis[0]?.w).toBeGreaterThan(20)
+        expect(duoVis[1]?.w).toBeGreaterThan(20)
+        const sideCols = await page.locator('.side-cards').evaluate((el) => (
+          getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+        ))
+        expect(sideCols).toBe(1)
+        const goldMeta = await page.locator('.step.gold .meta').evaluate((el) => el.textContent || '')
+        expect(goldMeta).toContain('\u00A0игр')
+        expect(goldMeta).toContain('\u00A0г/матч')
+        if (width === 320) {
+          const duoAvatar = await page.locator('.duo-chip .player-avatar').first().evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            return { w: box.width, h: box.height }
+          })
+          expect(duoAvatar.w).toBeLessThanOrEqual(33)
+          expect(duoAvatar.h).toBeLessThanOrEqual(33)
+          await namesWrapByWords(page, '.person-chip .who b:not(.duo-name), .step b')
+          await noPageScroll(page)
+          await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_wrap_320.png', fullPage: true })
+        }
       }
       if (title === 'Валидол и характер 2026') {
         await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
@@ -521,7 +540,7 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
         expect(size).toBe('52px')
         await copyFits(page, '.bento-tile .bento-tag')
         await slide6CopyFits(page)
-        if (width === 320) await namesWrapByWords(page, '.bento-who b, .bento-who span')
+        if (width === 320) await namesWrapByWords(page, '.bento-who > b:not(.stat-line), .bento-who > span:not(.stat-line)')
         await noPageScroll(page)
         await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_clamp_${width}.png`, fullPage: true })
       }
@@ -533,6 +552,101 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
     await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_v3_${width}.png`, fullPage: true })
   }
+})
+
+test('slide 2 shows both duo names on separate lines and stacks cards up to 400px', async ({ page }) => {
+  await mockApi(page)
+  mkdirSync('/opt/cursor/artifacts', { recursive: true })
+  for (const size of [
+    { width: 320, height: 812, cols: 1 },
+    { width: 360, height: 812, cols: 1 },
+    { width: 375, height: 812, cols: 1 },
+    { width: 400, height: 812, cols: 1 },
+    { width: 1440, height: 900, cols: 1 },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await page.goto('/recap/2026')
+    await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+    if (size.width >= 900) await page.locator('.side.next').click()
+    else await page.mouse.click(size.width - 20, 400)
+    await expect(page.getByRole('heading', { name: 'Герои атаки 2026' })).toBeVisible()
+    const names = page.locator('.duo-chip .duo-name')
+    await expect(names).toHaveCount(2)
+    await expect(names.nth(0)).toHaveText('Александров Константин')
+    await expect(names.nth(1)).toHaveText('Николаев Владислав')
+    const vis = await names.evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return {
+        h: box.height,
+        w: box.width,
+        y: box.y,
+        overflow: style.overflow,
+        textOverflow: style.textOverflow,
+        whiteSpace: style.whiteSpace,
+      }
+    }))
+    expect(vis[0]?.h, `${size.width} scorer`).toBeGreaterThan(8)
+    expect(vis[1]?.h, `${size.width} assister`).toBeGreaterThan(8)
+    expect(vis[1]?.y || 0, `${size.width} stacked`).toBeGreaterThan((vis[0]?.y || 0) + 4)
+    expect(vis[0]?.textOverflow, `${size.width} scorer ellipsis`).toBe('ellipsis')
+    expect(vis[1]?.textOverflow, `${size.width} assister ellipsis`).toBe('ellipsis')
+    expect(vis[0]?.whiteSpace).toBe('nowrap')
+    expect(vis[1]?.whiteSpace).toBe('nowrap')
+    const whoHtml = await page.locator('.duo-chip .who').innerHTML()
+    expect(whoHtml).not.toMatch(/>[^<]* и [^<]*</)
+    const sideCols = await page.locator('.side-cards').evaluate((el) => (
+      getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+    ))
+    expect(sideCols, `${size.width} side-cards`).toBe(size.cols)
+    await noPageScroll(page)
+    await page.screenshot({ path: `/opt/cursor/artifacts/recap_s2_duo_${size.width}.png`, fullPage: true })
+  }
+})
+
+test('slide 2 podium keeps a long single-word name inside its column at 320', async ({ page }) => {
+  const longName = {
+    ...recap,
+    attack: {
+      ...recap.attack,
+      topScorers: [
+        { playerName: 'Константинопольский', teamName: 'Физтех', goals: 18, appearances: 9 },
+        recap.attack.topScorers[1],
+        recap.attack.topScorers[2],
+      ],
+    },
+  }
+  await page.addInitScript(() => localStorage.setItem('ny2027_splash_seen', '1'))
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/recap/2026')) return json(route, longName)
+    return json(route, {})
+  })
+  await page.setViewportSize({ width: 320, height: 812 })
+  await page.goto('/recap/2026')
+  await page.mouse.click(300, 400)
+  await expect(page.getByRole('heading', { name: 'Герои атаки 2026' })).toBeVisible()
+  await expect(page.locator('.step.gold b')).toContainText('Константинопольский')
+  await childFits(page, '.step.gold', 'b')
+  await childFits(page, '.podium', '.step.gold')
+  const nameCss = await page.locator('.step.gold b').evaluate((el) => {
+    const style = getComputedStyle(el)
+    const parent = el.closest('.step')
+    const inner = el.getBoundingClientRect()
+    const outer = parent?.getBoundingClientRect()
+    return {
+      wordBreak: style.wordBreak,
+      wrap: style.overflowWrap,
+      overflowRight: outer ? inner.right - outer.right : 99,
+      overflowLeft: outer ? outer.left - inner.left : 99,
+    }
+  })
+  expect(nameCss.wordBreak).toBe('normal')
+  expect(nameCss.wrap).toBe('break-word')
+  expect(nameCss.overflowRight).toBeLessThanOrEqual(0.5)
+  expect(nameCss.overflowLeft).toBeLessThanOrEqual(0.5)
+  await noPageScroll(page)
+  await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_longname_320.png', fullPage: true })
 })
 
 test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 right grid', async ({ page }) => {
