@@ -2,25 +2,40 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   recapCharacterLayout,
+  recapClutchCaption,
+  recapFairPlayCaption,
   recapFairPlayLine,
   recapFairPlaySub,
   recapFairPlayValue,
+  recapHatTricksCaption,
+  recapHatTricksTag,
+  recapHatTricksValue,
+  recapHotDayCaption,
   recapHotDayLine,
+  recapIronManCaption,
+  recapSniperCaption,
   recapSniperMeta,
   recapSniperValue,
+  ruPlural,
   type RecapPayload,
 } from '../src/lib/recapSlides.ts'
 
 const full: RecapPayload = {
   year: 2026,
   summary: { matchesPlayed: 2 },
-  goalsByTime: { lastTwoMinutesGoals: 9 },
+  goalsByTime: { lastTwoMinutesGoals: 68 },
   funStats: {
-    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', appearances: 12, goalsPerMatch: 1.5 },
-    hatTricks: { total: 6, leader: { playerName: 'Смирнов Иван', count: 3 } },
-    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 18 },
-    fairPlayTeam: { teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 },
-    hottestDay: { date: '2026-11-15', goals: 22, matches: 4 },
+    bestGoalsPerMatch: {
+      playerName: 'Смирнов Иван',
+      teamName: 'ПИК',
+      goals: 19,
+      appearances: 6,
+      goalsPerMatch: 3.2,
+    },
+    hatTricks: { total: 40, leader: { playerName: 'Никита', teamName: 'ПИК', count: 3 } },
+    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 9 },
+    fairPlayTeam: { teamName: 'Кронверк', cards: 0, matches: 6, cardsPerMatch: 0 },
+    hottestDay: { date: '2026-11-01', goals: 84, matches: 13 },
   },
 }
 
@@ -77,12 +92,41 @@ test('an odd compact card spans the full row so the grid has no hole', () => {
   })
 })
 
-test('F1 copy helpers never print NaN and keep Russian labels', () => {
-  assert.equal(recapSniperValue(full.funStats?.bestGoalsPerMatch), '1,5')
-  assert.equal(recapSniperMeta(full.funStats?.bestGoalsPerMatch), 'Физтех · 12 игр')
-  assert.equal(recapFairPlayValue(full.funStats?.fairPlayTeam), '0,2')
-  assert.equal(recapFairPlaySub(full.funStats?.fairPlayTeam), '2 карточки · 12 матчей')
-  assert.equal(recapHotDayLine(full.funStats?.hottestDay), '15 ноя · 4 матча')
-  assert.equal(recapFairPlayValue({ teamName: 'Кронверк', cardsPerMatch: 0 }), '0,0')
+test('ruPlural picks one / few / many, including teens', () => {
+  assert.equal(ruPlural(1, 'гол', 'гола', 'голов'), 'гол')
+  assert.equal(ruPlural(21, 'гол', 'гола', 'голов'), 'гол')
+  assert.equal(ruPlural(2, 'гол', 'гола', 'голов'), 'гола')
+  assert.equal(ruPlural(3, 'хет-трик', 'хет-трика', 'хет-триков'), 'хет-трика')
+  assert.equal(ruPlural(4, 'матч', 'матча', 'матчей'), 'матча')
+  assert.equal(ruPlural(0, 'карточка', 'карточки', 'карточек'), 'карточек')
+  assert.equal(ruPlural(5, 'гол', 'гола', 'голов'), 'голов')
+  assert.equal(ruPlural(11, 'гол', 'гола', 'голов'), 'голов')
+  assert.equal(ruPlural(84, 'гол', 'гола', 'голов'), 'гола')
+})
+
+test('slide 6 numbers are personal values with unit captions', () => {
+  assert.equal(recapClutchCaption(68), 'голов в последние 2 минуты')
+  assert.equal(recapClutchCaption(1), 'гол в последние 2 минуты')
+  assert.equal(recapClutchCaption(3), 'гола в последние 2 минуты')
+  assert.equal(recapSniperValue(full.funStats?.bestGoalsPerMatch), '3,2')
+  assert.equal(recapSniperCaption(), 'гола за матч')
+  assert.equal(recapSniperMeta(full.funStats?.bestGoalsPerMatch), 'ПИК · 19 голов за 6 игр')
+  assert.equal(recapHatTricksValue(full.funStats?.hatTricks), '3')
+  assert.equal(recapHatTricksCaption(full.funStats?.hatTricks), 'хет-трика')
+  assert.equal(recapHatTricksTag(full.funStats?.hatTricks), '🎯 Хет-трики года · всего 40')
+  assert.equal(recapHatTricksValue({ total: 40, leader: null }), '40')
+  assert.equal(recapHatTricksCaption({ total: 40, leader: null }), 'хет-триков за сезон')
+  assert.equal(recapHatTricksTag({ total: 40, leader: null }), '🎯 Хет-трики года')
+  assert.equal(recapIronManCaption(9), 'матчей')
+  assert.equal(recapIronManCaption(1), 'матч')
+  assert.equal(recapIronManCaption(3), 'матча')
+  assert.equal(recapFairPlayValue(full.funStats?.fairPlayTeam), '0')
+  assert.equal(recapFairPlayCaption(full.funStats?.fairPlayTeam), 'карточек')
+  assert.equal(recapFairPlaySub(full.funStats?.fairPlayTeam), 'за 6 матчей')
+  assert.equal(recapFairPlayValue({ teamName: 'Кронверк', cardsPerMatch: 0 }), '')
+  assert.equal(recapHotDayCaption(84), 'гола за день')
+  assert.equal(recapHotDayCaption(1), 'гол за день')
+  assert.equal(recapHotDayCaption(5), 'голов за день')
+  assert.equal(recapHotDayLine(full.funStats?.hottestDay), '1 ноя · 13 матчей')
   assert.equal(recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }), '2 карточки за 12 матчей · 0,2 за матч')
 })

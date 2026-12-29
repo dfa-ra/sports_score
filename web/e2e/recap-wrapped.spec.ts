@@ -82,11 +82,11 @@ const recap = {
   goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Соколов Павел', cleanSheets: 7 } },
   discipline: { totalYellowCards: 41, totalRedCards: 4 },
   funStats: {
-    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 14, goalsPerMatch: 1.5 },
-    hatTricks: { total: 6, leader: { playerName: 'Смирнов Иван', teamName: 'Физтех', count: 3 } },
-    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 18 },
-    fairPlayTeam: { teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 },
-    hottestDay: { date: '2026-11-15', goals: 56, matches: 4 },
+    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'ПИК', goals: 19, appearances: 6, goalsPerMatch: 3.2 },
+    hatTricks: { total: 40, leader: { playerName: 'Никита', teamName: 'ПИК', count: 3 } },
+    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 9 },
+    fairPlayTeam: { teamName: 'Кронверк', cards: 0, matches: 6, cardsPerMatch: 0 },
+    hottestDay: { date: '2026-11-01', goals: 84, matches: 13 },
   },
   personal: null,
 }
@@ -235,22 +235,40 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(columns.split(' ').length).toBe(2)
       await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
       await expect(page.locator('.hero-num')).toHaveText('68')
+      await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
       await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
-      await expect(page.getByText('🎯 Хет-трики года')).toBeVisible()
+      await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+      await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
+      await expect(page.locator('.bento-tile.sniper')).toContainText('ПИК · 19 голов за 6 игр')
+      await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
+      await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
+      await expect(page.locator('.bento-tile.hatTricks .bento-unit')).toHaveText('хет-трика')
+      await expect(page.locator('.bento-tile.hatTricks')).toContainText('Никита')
       await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+      await expect(page.locator('.bento-tile.ironMan .bento-num')).toHaveText('9')
+      await expect(page.locator('.bento-tile.ironMan .bento-unit')).toHaveText('матчей')
       await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+      await expect(page.locator('.bento-tile.fairPlay .bento-num')).toHaveText('0')
+      await expect(page.locator('.bento-tile.fairPlay .bento-unit')).toHaveText('карточек')
+      await expect(page.locator('.bento-tile.fairPlay')).toContainText('за 6 матчей')
       await expect(page.getByText('📅 Самый горячий игровой день')).toBeVisible()
-      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('56')
-      await expect(page.locator('.bento-tile.hot-bar')).toContainText('15 ноя')
-      await expect(page.locator('.bento-tile.sniper')).toContainText('14 игр')
+      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('84')
+      await expect(page.locator('.bento-tile.hot-bar .bento-unit')).toHaveText('гола за день')
+      await expect(page.locator('.bento-tile.hot-bar')).toContainText('1 ноя · 13 матчей')
       await expect(page.getByText('📅 Самый горячий день')).toHaveCount(0)
       await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
       await expect(page.locator('.bento-tile.fairPlay .player-avatar')).toHaveCount(0)
+      const unitAlign = await page.locator('.bento-tile.sniper .bento-stat').evaluate((el) => getComputedStyle(el).alignItems)
+      expect(unitAlign).toBe('flex-end')
       await boxesFit(page, '.body.character, .bento-tile')
       await childFits(page, '.bento-tile.hot-bar', '.bento-num')
+      await childFits(page, '.bento-tile.hot-bar', '.bento-unit')
       await childFits(page, '.bento-tile.sniper', '.bento-who span')
+      await childFits(page, '.bento-tile.hatTricks', '.bento-unit')
+      await childFits(page, '.bento-tile.fairPlay', '.bento-unit')
       const rows = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateRows)
       expect(rows.split(' ').length).toBe(3)
+      await page.screenshot({ path: '/opt/cursor/artifacts/recap_s6_labels_1440.png', fullPage: true })
     }
     if (title === 'УДАЧИ В 2027 ГОДУ!') {
       await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
@@ -407,14 +425,22 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await noPageScroll(page)
       if (title === 'Валидол и характер 2026') {
         await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
+        await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
+        await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+        await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
+        await expect(page.locator('.bento-tile.sniper')).toContainText('ПИК · 19 голов за 6 игр')
+        await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
+        await expect(page.locator('.bento-tile.fairPlay .bento-num')).toHaveText('0')
         await expect(page.locator('.bento-right')).toHaveCSS('grid-template-columns', /.+ .+/)
         await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
         const stack = await page.locator('.bento-tile.sniper .bento-row').evaluate((el) => getComputedStyle(el).flexDirection)
         expect(stack).toBe('column')
+        const unitAlign = await page.locator('.bento-tile.sniper .bento-stat').evaluate((el) => getComputedStyle(el).alignItems)
+        expect(unitAlign).toBe('flex-start')
         const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
         expect(size).toBe('52px')
         await noPageScroll(page)
-        await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_s6_${width}.png`, fullPage: true })
+        await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_labels_${width}.png`, fullPage: true })
       }
     }
     await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
@@ -442,14 +468,18 @@ test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 ri
   for (let i = 0; i < 5; i += 1) await page.locator('.side.next').click()
   await expect(page.getByRole('heading', { name: 'Валидол и характер 2026' })).toBeVisible()
   await expect(page.getByText('📅 Самый горячий день')).toBeVisible()
-  await expect(page.locator('.hero-num')).toHaveText('56')
+  await expect(page.locator('.hero-num')).toHaveText('84')
+  await expect(page.locator('.bento-hero .bento-unit')).toHaveText('гола за день')
   await expect(page.getByText('🔥 Концовка · последние 2 мин')).toHaveCount(0)
   await expect(page.getByText('📅 Самый горячий игровой день')).toHaveCount(0)
   await expect(page.locator('.bento-cards .bento-tile')).toHaveCount(4)
   await expect(page.locator('.bento-tile.wide')).toHaveCount(0)
   await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+  await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+  await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
   await boxesFit(page, '.body.character, .bento-tile')
   await noPageScroll(page)
+  await page.screenshot({ path: '/opt/cursor/artifacts/recap_s6_labels_fallback_1440.png', fullPage: true })
 })
 
 test('the same biggest win and highest scoring match collapse into one board', async ({ page }) => {

@@ -475,21 +475,18 @@ export function recapFairPlayLine(team?: RecapFunStats['fairPlayTeam']): string 
   return parts.join(' · ')
 }
 
-export function recapFairPlaySub(team?: RecapFunStats['fairPlayTeam']): string {
-  if (!team) return ''
-  const cards = recapFinite(team.cards)
-  const matches = recapFinite(team.matches)
-  const parts: string[] = []
-  if (cards != null) parts.push(`${cards} ${countLabel(cards, 'карточка', 'карточки', 'карточек')}`)
-  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
-  return parts.join(' · ')
+export function ruPlural(count: number, one: string, few: string, many: string): string {
+  return countLabel(count, one, few, many)
 }
 
-export function recapFairPlayValue(team?: RecapFunStats['fairPlayTeam']): string {
-  const rate = recapRateLabel(team?.cardsPerMatch)
-  if (rate) return rate
-  const cards = recapFinite(team?.cards)
-  return cards != null ? String(cards) : ''
+export function recapClutchCaption(goals?: number | null): string {
+  const n = recapFinite(goals)
+  if (n == null) return ''
+  return `${ruPlural(n, 'гол', 'гола', 'голов')} в последние 2 минуты`
+}
+
+export function recapSniperCaption(): string {
+  return 'гола за матч'
 }
 
 export function recapSniperMeta(row?: RecapFunStats['bestGoalsPerMatch']): string {
@@ -497,8 +494,13 @@ export function recapSniperMeta(row?: RecapFunStats['bestGoalsPerMatch']): strin
   const parts: string[] = []
   const team = (row.teamName || '').trim()
   if (team) parts.push(team)
+  const goals = recapFinite(row.goals)
   const apps = recapFinite(row.appearances)
-  if (apps != null && apps > 0) parts.push(`${apps} ${countLabel(apps, 'игра', 'игры', 'игр')}`)
+  if (goals != null && apps != null && apps > 0) {
+    parts.push(`${goals} ${ruPlural(goals, 'гол', 'гола', 'голов')} за ${apps} ${ruPlural(apps, 'игра', 'игры', 'игр')}`)
+  } else if (apps != null && apps > 0) {
+    parts.push(`${apps} ${ruPlural(apps, 'игра', 'игры', 'игр')}`)
+  }
   return parts.join(' · ')
 }
 
@@ -507,14 +509,71 @@ export function recapSniperValue(row?: RecapFunStats['bestGoalsPerMatch']): stri
   return recapRateLabel(row.goalsPerMatch) || recapGoalsPerMatch(row.goals, row.appearances)
 }
 
+function recapHatTricksLeaderCount(row?: RecapFunStats['hatTricks']): number | null {
+  if (!row?.leader?.playerName?.trim()) return null
+  return recapFinite(row.leader.count)
+}
+
+export function recapHatTricksValue(row?: RecapFunStats['hatTricks']): string {
+  const leader = recapHatTricksLeaderCount(row)
+  if (leader != null) return String(Math.trunc(leader))
+  const total = recapFinite(row?.total)
+  return total != null ? String(Math.trunc(total)) : ''
+}
+
+export function recapHatTricksCaption(row?: RecapFunStats['hatTricks']): string {
+  const leader = recapHatTricksLeaderCount(row)
+  if (leader != null) return ruPlural(leader, 'хет-трик', 'хет-трика', 'хет-триков')
+  const total = recapFinite(row?.total)
+  if (total == null) return ''
+  return `${ruPlural(total, 'хет-трик', 'хет-трика', 'хет-триков')} за сезон`
+}
+
+export function recapHatTricksTag(row?: RecapFunStats['hatTricks']): string {
+  const total = recapFinite(row?.total)
+  if (recapHatTricksLeaderCount(row) != null && total != null) {
+    return `🎯 Хет-трики года · всего ${Math.trunc(total)}`
+  }
+  return '🎯 Хет-трики года'
+}
+
+export function recapIronManCaption(matches?: number | null): string {
+  const n = recapFinite(matches)
+  if (n == null) return ''
+  return ruPlural(n, 'матч', 'матча', 'матчей')
+}
+
+export function recapFairPlaySub(team?: RecapFunStats['fairPlayTeam']): string {
+  const matches = recapFinite(team?.matches)
+  if (matches == null) return ''
+  return `за ${matches} ${ruPlural(matches, 'матч', 'матча', 'матчей')}`
+}
+
+export function recapFairPlayValue(team?: RecapFunStats['fairPlayTeam']): string {
+  const cards = recapFinite(team?.cards)
+  return cards != null ? String(Math.trunc(cards)) : ''
+}
+
+export function recapFairPlayCaption(team?: RecapFunStats['fairPlayTeam']): string {
+  const cards = recapFinite(team?.cards)
+  if (cards == null) return ''
+  return ruPlural(cards, 'карточка', 'карточки', 'карточек')
+}
+
 export function recapHotDayLine(day?: RecapFunStats['hottestDay']): string {
   if (!day) return ''
   const parts: string[] = []
   const date = recapHotDay(day.date)
   if (date) parts.push(date)
   const matches = recapFinite(day.matches)
-  if (matches != null) parts.push(`${matches} ${countLabel(matches, 'матч', 'матча', 'матчей')}`)
+  if (matches != null) parts.push(`${matches} ${ruPlural(matches, 'матч', 'матча', 'матчей')}`)
   return parts.join(' · ')
+}
+
+export function recapHotDayCaption(goals?: number | null): string {
+  const n = recapFinite(goals)
+  if (n == null) return ''
+  return `${ruPlural(n, 'гол', 'гола', 'голов')} за день`
 }
 
 export function gameMinute(seconds?: number | null): string {

@@ -13,13 +13,20 @@ import {
   comebackBallWord,
   gameMinute,
   recapCharacterLayout,
+  recapClutchCaption,
   recapClutchGoals,
   recapCommonScoreLine,
+  recapFairPlayCaption,
   recapFairPlaySub,
   recapFairPlayValue,
   recapFinite,
   recapHasCharacter,
+  recapHatTricksCaption,
+  recapHatTricksTag,
+  recapHatTricksValue,
+  recapHotDayCaption,
   recapHotDayLine,
+  recapIronManCaption,
   recapIsEmpty,
   recapNameParts,
   recapRateLabel,
@@ -27,6 +34,7 @@ import {
   recapScore,
   recapScorerMeta,
   recapSlides,
+  recapSniperCaption,
   recapSniperMeta,
   recapSniperValue,
   recapTeamsLine,
@@ -636,7 +644,7 @@ onUnmounted(() => {
               <span class="bento-tag">🔥 Концовка · последние 2 мин</span>
               <div class="hero-main">
                 <b class="hero-num">{{ clutchGoals }}</b>
-                <span class="hero-sub">голов залетело на самом флажке</span>
+                <span v-if="recapClutchCaption(clutchGoals)" class="bento-unit">{{ recapClutchCaption(clutchGoals) }}</span>
               </div>
             </div>
             <div v-else-if="characterLayout.hero === 'hotDay' && hotDay" class="glass bento-hero hot">
@@ -644,6 +652,7 @@ onUnmounted(() => {
               <span class="bento-tag">📅 Самый горячий день</span>
               <div class="hero-main">
                 <b v-if="hotDayGoals != null" class="hero-num">{{ hotDayGoals }}</b>
+                <span v-if="recapHotDayCaption(hotDayGoals)" class="bento-unit">{{ recapHotDayCaption(hotDayGoals) }}</span>
                 <span v-if="recapHotDayLine(hotDay)" class="hero-sub">{{ recapHotDayLine(hotDay) }}</span>
               </div>
             </div>
@@ -658,7 +667,10 @@ onUnmounted(() => {
                   <template v-if="tile.id === 'sniper' && sniper">
                     <span class="bento-tag">⚡ Снайпер (г/матч)</span>
                     <div class="bento-row">
-                      <em v-if="recapSniperValue(sniper)" class="bento-num">{{ recapSniperValue(sniper) }}</em>
+                      <div v-if="recapSniperValue(sniper)" class="bento-stat">
+                        <em class="bento-num">{{ recapSniperValue(sniper) }}</em>
+                        <span class="bento-unit">{{ recapSniperCaption() }}</span>
+                      </div>
                       <div class="bento-face">
                         <PlayerAvatar
                           :src="sniper.avatarUrl"
@@ -675,12 +687,14 @@ onUnmounted(() => {
                     </div>
                   </template>
                   <template v-else-if="tile.id === 'hatTricks' && hatTricks">
-                    <span class="bento-tag">🎯 Хет-трики года</span>
+                    <span class="bento-tag">{{ recapHatTricksTag(hatTricks) }}</span>
                     <div class="bento-row">
-                      <em v-if="recapFinite(hatTricks.total) != null" class="bento-num">{{ recapFinite(hatTricks.total) }}</em>
-                      <div class="bento-face">
+                      <div v-if="recapHatTricksValue(hatTricks)" class="bento-stat">
+                        <em class="bento-num">{{ recapHatTricksValue(hatTricks) }}</em>
+                        <span v-if="recapHatTricksCaption(hatTricks)" class="bento-unit">{{ recapHatTricksCaption(hatTricks) }}</span>
+                      </div>
+                      <div v-if="hatTricks.leader?.playerName" class="bento-face">
                         <PlayerAvatar
-                          v-if="hatTricks.leader"
                           :src="hatTricks.leader.avatarUrl"
                           :name="hatTricks.leader.playerName"
                           :first-name="person(hatTricks.leader.playerName).firstName"
@@ -688,8 +702,8 @@ onUnmounted(() => {
                           :size="bentoFace"
                         />
                         <div class="bento-who">
-                          <b v-if="hatTricks.leader">{{ hatTricks.leader.playerName }}</b>
-                          <span v-if="hatTricks.leader?.teamName">{{ hatTricks.leader.teamName }}</span>
+                          <b>{{ hatTricks.leader.playerName }}</b>
+                          <span v-if="hatTricks.leader.teamName">{{ hatTricks.leader.teamName }}</span>
                         </div>
                       </div>
                     </div>
@@ -697,7 +711,10 @@ onUnmounted(() => {
                   <template v-else-if="tile.id === 'ironMan' && ironMan">
                     <span class="bento-tag">🦾 Железный человек</span>
                     <div class="bento-row">
-                      <em v-if="recapFinite(ironMan.matches) != null" class="bento-num">{{ recapFinite(ironMan.matches) }}</em>
+                      <div v-if="recapFinite(ironMan.matches) != null" class="bento-stat">
+                        <em class="bento-num">{{ recapFinite(ironMan.matches) }}</em>
+                        <span v-if="recapIronManCaption(ironMan.matches)" class="bento-unit">{{ recapIronManCaption(ironMan.matches) }}</span>
+                      </div>
                       <div class="bento-face">
                         <PlayerAvatar
                           :src="ironMan.avatarUrl"
@@ -716,7 +733,10 @@ onUnmounted(() => {
                   <template v-else-if="tile.id === 'fairPlay' && fairPlay">
                     <span class="bento-tag">😇 Fair Play года</span>
                     <div class="bento-row">
-                      <em v-if="recapFairPlayValue(fairPlay)" class="bento-num mint">{{ recapFairPlayValue(fairPlay) }}</em>
+                      <div v-if="recapFairPlayValue(fairPlay)" class="bento-stat">
+                        <em class="bento-num mint">{{ recapFairPlayValue(fairPlay) }}</em>
+                        <span v-if="recapFairPlayCaption(fairPlay)" class="bento-unit">{{ recapFairPlayCaption(fairPlay) }}</span>
+                      </div>
                       <div class="bento-face">
                         <TeamCrest :src="fairPlay.logoUrl" :name="fairPlay.teamName" :size="bentoFace" />
                         <div class="bento-who">
@@ -733,7 +753,10 @@ onUnmounted(() => {
                   <span class="bento-tag">📅 Самый горячий игровой день</span>
                   <b v-if="recapHotDayLine(hotDay)">{{ recapHotDayLine(hotDay) }}</b>
                 </div>
-                <em v-if="hotDayGoals != null" class="bento-num ice">{{ hotDayGoals }}</em>
+                <div v-if="hotDayGoals != null" class="bento-stat">
+                  <em class="bento-num ice">{{ hotDayGoals }}</em>
+                  <span v-if="recapHotDayCaption(hotDayGoals)" class="bento-unit">{{ recapHotDayCaption(hotDayGoals) }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -1298,6 +1321,28 @@ h1 {
   font-weight: 700;
   overflow-wrap: break-word;
 }
+.bento-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1;
+}
+.bento-unit {
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  color: #9ec4e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.hero-main .bento-unit {
+  font-size: 11px;
+  white-space: normal;
+}
 .glass .bento-tag {
   position: relative;
   color: #67d5ff;
@@ -1305,6 +1350,10 @@ h1 {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   font-size: 0.68rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 .bento-right {
   display: grid;
@@ -1512,6 +1561,20 @@ h1 {
     gap: 8px;
     min-height: 0;
   }
+  .glass .bento-tag {
+    white-space: normal;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+  }
+  .bento-who span {
+    white-space: normal;
+    text-overflow: unset;
+    line-height: 1.15;
+  }
+  .hot-bar .bento-unit {
+    white-space: normal;
+    text-align: right;
+  }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }
@@ -1576,7 +1639,17 @@ h1 {
     align-items: center;
     gap: 8px;
   }
-  .bento-num { order: 1; margin-left: auto; }
+  .bento-row .bento-stat {
+    order: 1;
+    margin-left: auto;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .hot-bar .bento-stat {
+    align-items: flex-end;
+    text-align: right;
+    flex: 0 0 auto;
+  }
   .bento-face { flex: 1; width: auto; }
   .glass .bento-num,
   .bento-num { font-size: 32px; }
@@ -1584,9 +1657,8 @@ h1 {
   .bento-num.ice {
     font-size: 30px;
     line-height: 1;
-    margin-left: 0;
-    order: 0;
   }
+  .bento-unit { font-size: 11px; }
   .hero-wm { font-size: 168px; }
   .side-cards {
     grid-template-columns: 1fr;
