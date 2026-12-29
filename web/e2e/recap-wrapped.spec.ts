@@ -84,7 +84,7 @@ const recap = {
   funStats: {
     bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'ПИК', goals: 19, appearances: 6, goalsPerMatch: 3.2 },
     hatTricks: { total: 40, leader: { playerName: 'Никита', teamName: 'ПИК', count: 3 } },
-    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 9 },
+    ironMan: { playerName: 'Козлов Пётр', teamName: 'Конькобежец', matches: 9 },
     fairPlayTeam: { teamName: 'Кронверк', cards: 0, matches: 6, cardsPerMatch: 0 },
     hottestDay: { date: '2026-11-01', goals: 84, matches: 13 },
   },
@@ -149,6 +149,36 @@ async function childFits(page: Page, parent: string, child: string) {
       && inner.right <= outer.right + 0.5
   }, child)
   expect(ok).toBeTruthy()
+}
+
+async function copyFits(page: Page, selector: string, opts?: { allowEllipsis?: boolean }) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el)
+    return {
+      text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
+      y: el.scrollHeight - el.clientHeight,
+      x: el.scrollWidth - el.clientWidth,
+      height: el.clientHeight,
+      visible: el.getClientRects().length > 0,
+      clamp: style.webkitLineClamp,
+      ellipsis: style.textOverflow === 'ellipsis',
+      nowrap: style.whiteSpace === 'nowrap',
+    }
+  }))
+  for (const row of rows) {
+    expect(row.visible, row.text).toBeTruthy()
+    expect(row.height, row.text).toBeGreaterThan(4)
+    expect(row.x, row.text).toBeLessThanOrEqual(1)
+    const ellipsisIntended = (row.clamp && row.clamp !== 'none') || (row.ellipsis && row.nowrap)
+    if (!opts?.allowEllipsis || !ellipsisIntended) {
+      expect(row.y, row.text).toBeLessThanOrEqual(1)
+    }
+  }
+}
+
+async function slide6CopyFits(page: Page) {
+  await copyFits(page, '.bento-tile .bento-tag, .bento-hero .bento-tag', { allowEllipsis: true })
+  await copyFits(page, '.bento-tile .bento-who span', { allowEllipsis: true })
 }
 
 async function noPageScroll(page: Page) {
@@ -236,10 +266,13 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
       await expect(page.locator('.hero-num')).toHaveText('68')
       await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
-      await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
+      await expect(page.getByText('⚡ Снайпер')).toBeVisible()
+      await expect(page.getByText('Снайпер (г/матч)')).toHaveCount(0)
       await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
       await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
-      await expect(page.locator('.bento-tile.sniper')).toContainText('ПИК · 19 голов за 6 игр')
+      await expect(page.locator('.bento-tile.sniper .bento-who span')).toHaveText('ПИК · 19 голов за 6 игр')
+      await copyFits(page, '.bento-tile.sniper .bento-who span')
+      await expect(page.locator('.bento-tile.ironMan')).toContainText('Конькобежец')
       await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
       await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
       await expect(page.locator('.bento-tile.hatTricks .bento-unit')).toHaveText('хет-трика')
@@ -261,6 +294,7 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       const unitAlign = await page.locator('.bento-tile.sniper .bento-stat').evaluate((el) => getComputedStyle(el).alignItems)
       expect(unitAlign).toBe('flex-end')
       await boxesFit(page, '.body.character, .bento-tile')
+      await slide6CopyFits(page)
       await childFits(page, '.bento-tile.hot-bar', '.bento-num')
       await childFits(page, '.bento-tile.hot-bar', '.bento-unit')
       await childFits(page, '.bento-tile.sniper', '.bento-who span')
@@ -431,7 +465,12 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
         await expect(page.locator('.bento-tile.sniper')).toContainText('ПИК · 19 голов за 6 игр')
         await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
         await expect(page.locator('.bento-tile.fairPlay .bento-num')).toHaveText('0')
-        await expect(page.locator('.bento-right')).toHaveCSS('grid-template-columns', /.+ .+/)
+        await expect(page.getByText('⚡ Снайпер')).toBeVisible()
+        await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+        await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
+        await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+        const cols = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+        expect(cols.split(' ').filter(Boolean).length).toBe(width <= 360 ? 1 : 2)
         await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
         const stack = await page.locator('.bento-tile.sniper .bento-row').evaluate((el) => getComputedStyle(el).flexDirection)
         expect(stack).toBe('column')
@@ -439,8 +478,10 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
         expect(unitAlign).toBe('flex-start')
         const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
         expect(size).toBe('52px')
+        await copyFits(page, '.bento-tile .bento-tag')
+        await slide6CopyFits(page)
         await noPageScroll(page)
-        await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_labels_${width}.png`, fullPage: true })
+        await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_clamp_${width}.png`, fullPage: true })
       }
     }
     await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
@@ -478,6 +519,7 @@ test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 ri
   await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
   await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
   await boxesFit(page, '.body.character, .bento-tile')
+  await slide6CopyFits(page)
   await noPageScroll(page)
   await page.screenshot({ path: '/opt/cursor/artifacts/recap_s6_labels_fallback_1440.png', fullPage: true })
 })

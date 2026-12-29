@@ -104,6 +104,25 @@ test('ruPlural picks one / few / many, including teens', () => {
   assert.equal(ruPlural(84, 'гол', 'гола', 'голов'), 'гола')
 })
 
+test('slide 6 unit captions follow Russian plural forms including 11–14', () => {
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 1 } }), 'хет-трик')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 3 } }), 'хет-трика')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 5 } }), 'хет-триков')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 11 } }), 'хет-триков')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 12 } }), 'хет-триков')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 13 } }), 'хет-триков')
+  assert.equal(recapHatTricksCaption({ leader: { playerName: 'Никита', count: 14 } }), 'хет-триков')
+  assert.equal(recapIronManCaption(1), 'матч')
+  assert.equal(recapIronManCaption(3), 'матча')
+  assert.equal(recapIronManCaption(9), 'матчей')
+  assert.equal(recapIronManCaption(11), 'матчей')
+  assert.equal(recapIronManCaption(14), 'матчей')
+  assert.equal(recapFairPlayCaption({ teamName: 'Кронверк', cards: 1 }), 'карточка')
+  assert.equal(recapFairPlayCaption({ teamName: 'Кронверк', cards: 0 }), 'карточек')
+  assert.equal(recapFairPlayCaption({ teamName: 'Кронверк', cards: 11 }), 'карточек')
+  assert.equal(recapFairPlayCaption({ teamName: 'Кронверк', cards: 14 }), 'карточек')
+})
+
 test('slide 6 numbers are personal values with unit captions', () => {
   assert.equal(recapClutchCaption(68), 'голов в последние 2 минуты')
   assert.equal(recapClutchCaption(1), 'гол в последние 2 минуты')

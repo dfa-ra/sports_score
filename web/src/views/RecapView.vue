@@ -665,7 +665,7 @@ onUnmounted(() => {
                   :class="[tile.id, { wide: tile.wide }]"
                 >
                   <template v-if="tile.id === 'sniper' && sniper">
-                    <span class="bento-tag">⚡ Снайпер (г/матч)</span>
+                    <span class="bento-tag">⚡ Снайпер</span>
                     <div class="bento-row">
                       <div v-if="recapSniperValue(sniper)" class="bento-stat">
                         <em class="bento-num">{{ recapSniperValue(sniper) }}</em>
@@ -1345,15 +1345,19 @@ h1 {
 }
 .glass .bento-tag {
   position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: #67d5ff;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   font-size: 0.68rem;
+  line-height: 1.2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   min-width: 0;
+  max-height: none;
+  white-space: normal;
 }
 .bento-right {
   display: grid;
@@ -1408,11 +1412,18 @@ h1 {
   gap: 1px;
   min-width: 0;
 }
-.bento-who b,
-.bento-who span {
+.bento-who b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.bento-who span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.2;
 }
 .glass .bento-num,
 .bento-num {
@@ -1552,7 +1563,7 @@ h1 {
   .step.bronze .riser { height: 20px; }
   .step .haul { font-size: 1.25rem; }
   .bento {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     align-content: start;
   }
   .bento-hero {
@@ -1561,20 +1572,25 @@ h1 {
     gap: 8px;
     min-height: 0;
   }
-  .glass .bento-tag {
-    white-space: normal;
-    line-height: 1.15;
-    letter-spacing: 0.02em;
+  .bento-right {
+    grid-template-rows: auto;
+    align-content: start;
   }
-  .bento-who span {
-    white-space: normal;
-    text-overflow: unset;
-    line-height: 1.15;
+  .bento-tile {
+    min-height: min-content;
+    overflow: hidden;
+    justify-content: flex-start;
+  }
+  .glass .bento-tag {
+    letter-spacing: 0.02em;
   }
   .hot-bar .bento-unit {
     white-space: normal;
     text-align: right;
   }
+}
+@media (max-width: 360px) {
+  .bento-right { grid-template-columns: 1fr; }
 }
 @media (min-width: 900px) {
   .recap:not(.overlay) { background: #04153d; }
