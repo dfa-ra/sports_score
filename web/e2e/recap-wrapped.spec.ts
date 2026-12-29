@@ -12,7 +12,7 @@ const recap = {
     ],
     topAssister: { playerName: 'Петров Никита', teamName: 'Физтех', assists: 12 },
     topGoalContributions: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, assists: 6, total: 24 },
-    topDuo: { scorerName: 'Смирнов Иван', assisterName: 'Петров Никита', teamName: 'Физтех', goalsTogether: 9 },
+    topDuo: { scorerName: 'Александров Константин', assisterName: 'Николаев Владислав', teamName: 'Физтех', goalsTogether: 9 },
   },
   goalRecords: {
     fastestGoal: {
@@ -82,11 +82,11 @@ const recap = {
   goalkeepersAndSaves: { mostCleanSheets: { playerName: 'Соколов Павел', cleanSheets: 7 } },
   discipline: { totalYellowCards: 41, totalRedCards: 4 },
   funStats: {
-    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'Физтех', goals: 18, appearances: 14, goalsPerMatch: 1.5 },
-    hatTricks: { total: 6, leader: { playerName: 'Смирнов Иван', teamName: 'Физтех', count: 3 } },
-    ironMan: { playerName: 'Козлов Пётр', teamName: 'Невский', matches: 18 },
-    fairPlayTeam: { teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 },
-    hottestDay: { date: '2026-11-15', goals: 56, matches: 4 },
+    bestGoalsPerMatch: { playerName: 'Смирнов Иван', teamName: 'ПИК', goals: 19, appearances: 6, goalsPerMatch: 3.2 },
+    hatTricks: { total: 40, leader: { playerName: 'Никита', teamName: 'ПИК', count: 3 } },
+    ironMan: { playerName: 'Козлов Пётр', teamName: 'Конькобежец', matches: 9 },
+    fairPlayTeam: { teamName: 'Кронверк', cards: 0, matches: 6, cardsPerMatch: 0 },
+    hottestDay: { date: '2026-11-01', goals: 84, matches: 13 },
   },
   personal: null,
 }
@@ -149,6 +149,63 @@ async function childFits(page: Page, parent: string, child: string) {
       && inner.right <= outer.right + 0.5
   }, child)
   expect(ok).toBeTruthy()
+}
+
+async function copyFits(page: Page, selector: string, opts?: { allowEllipsis?: boolean }) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el)
+    return {
+      text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
+      y: el.scrollHeight - el.clientHeight,
+      x: el.scrollWidth - el.clientWidth,
+      height: el.clientHeight,
+      visible: el.getClientRects().length > 0,
+      clamp: style.webkitLineClamp,
+      ellipsis: style.textOverflow === 'ellipsis',
+      nowrap: style.whiteSpace === 'nowrap',
+    }
+  }))
+  for (const row of rows) {
+    expect(row.visible, row.text).toBeTruthy()
+    expect(row.height, row.text).toBeGreaterThan(4)
+    expect(row.x, row.text).toBeLessThanOrEqual(1)
+    const ellipsisIntended = (row.clamp && row.clamp !== 'none') || (row.ellipsis && row.nowrap)
+    if (!opts?.allowEllipsis || !ellipsisIntended) {
+      expect(row.y, row.text).toBeLessThanOrEqual(1)
+    }
+  }
+}
+
+async function slide6CopyFits(page: Page) {
+  await copyFits(page, '.bento-tile .bento-tag, .bento-hero .bento-tag', { allowEllipsis: true })
+  await copyFits(page, '.bento-tile .bento-who > span', { allowEllipsis: true })
+}
+
+async function namesWrapByWords(page: Page, selector: string) {
+  const rows = await page.locator(selector).evaluateAll((els) => els.map((el) => {
+    const style = getComputedStyle(el)
+    const text = (el.textContent || '').replace(/\s+/g, ' ').trim()
+    const words = text.split(' ').filter(Boolean)
+    const fontSize = parseFloat(style.fontSize) || 12
+    const lineHeight = Number.isFinite(parseFloat(style.lineHeight)) ? parseFloat(style.lineHeight) : fontSize * 1.2
+    const lines = lineHeight > 0 ? el.clientHeight / lineHeight : 1
+    const slot = el.closest('.bento-who, .who, .step') || el
+    return {
+      text,
+      words: words.length,
+      lines,
+      width: slot.clientWidth,
+      wordBreak: style.wordBreak,
+      wrap: style.overflowWrap,
+    }
+  }))
+  for (const row of rows) {
+    expect(row.wrap, row.text).not.toBe('anywhere')
+    expect(row.wordBreak, row.text).toBe('normal')
+    expect(row.width, row.text).toBeGreaterThanOrEqual(60)
+    expect(row.lines, row.text).toBeLessThanOrEqual(2.4)
+    if (row.words >= 2) expect(row.lines, row.text).toBeLessThanOrEqual(row.words + 0.4)
+  }
 }
 
 async function noPageScroll(page: Page) {
@@ -235,22 +292,45 @@ test('desktop recap is a 960 modal with a two-column slide and outside arrows', 
       expect(columns.split(' ').length).toBe(2)
       await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
       await expect(page.locator('.hero-num')).toHaveText('68')
-      await expect(page.getByText('⚡ Снайпер (г/матч)')).toBeVisible()
-      await expect(page.getByText('🎯 Хет-трики года')).toBeVisible()
+      await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
+      await expect(page.getByText('⚡ Снайпер')).toBeVisible()
+      await expect(page.getByText('Снайпер (г/матч)')).toHaveCount(0)
+      await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+      await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
+      await expect(page.locator('.bento-tile.sniper .bento-who > span')).toHaveText('ПИК · 19 голов за 6 игр')
+      await copyFits(page, '.bento-tile.sniper .bento-who > span')
+      await expect(page.locator('.bento-tile.ironMan')).toContainText('Конькобежец')
+      await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
+      await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
+      await expect(page.locator('.bento-tile.hatTricks .bento-unit')).toHaveText('хет-трика')
+      await expect(page.locator('.bento-tile.hatTricks')).toContainText('Никита')
       await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+      await expect(page.locator('.bento-tile.ironMan .bento-num')).toHaveText('9')
+      await expect(page.locator('.bento-tile.ironMan .bento-unit')).toHaveText('матчей')
       await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+      await expect(page.locator('.bento-tile.fairPlay .bento-num')).toHaveText('0')
+      await expect(page.locator('.bento-tile.fairPlay .bento-unit')).toHaveText('карточек')
+      await expect(page.locator('.bento-tile.fairPlay')).toContainText('за 6 матчей')
       await expect(page.getByText('📅 Самый горячий игровой день')).toBeVisible()
-      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('56')
-      await expect(page.locator('.bento-tile.hot-bar')).toContainText('15 ноя')
-      await expect(page.locator('.bento-tile.sniper')).toContainText('14 игр')
+      await expect(page.locator('.bento-tile.hot-bar .bento-num')).toHaveText('84')
+      await expect(page.locator('.bento-tile.hot-bar .bento-unit')).toHaveText('гола за день')
+      await expect(page.locator('.bento-tile.hot-bar')).toContainText('1 ноя · 13 матчей')
       await expect(page.getByText('📅 Самый горячий день')).toHaveCount(0)
       await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
       await expect(page.locator('.bento-tile.fairPlay .player-avatar')).toHaveCount(0)
+      const unitAlign = await page.locator('.bento-tile.sniper .bento-stat').evaluate((el) => getComputedStyle(el).alignItems)
+      expect(unitAlign).toBe('flex-end')
       await boxesFit(page, '.body.character, .bento-tile')
+      await slide6CopyFits(page)
+      await namesWrapByWords(page, '.bento-who > b:not(.stat-line), .bento-who > span:not(.stat-line)')
       await childFits(page, '.bento-tile.hot-bar', '.bento-num')
-      await childFits(page, '.bento-tile.sniper', '.bento-who span')
+      await childFits(page, '.bento-tile.hot-bar', '.bento-unit')
+      await childFits(page, '.bento-tile.sniper', '.bento-who > span')
+      await childFits(page, '.bento-tile.hatTricks', '.bento-unit')
+      await childFits(page, '.bento-tile.fairPlay', '.bento-unit')
       const rows = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateRows)
       expect(rows.split(' ').length).toBe(3)
+      await page.screenshot({ path: '/opt/cursor/artifacts/recap_s6_labels_1440.png', fullPage: true })
     }
     if (title === 'УДАЧИ В 2027 ГОДУ!') {
       await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
@@ -405,16 +485,72 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
       await page.mouse.click(width - 20, 400)
       await expect(page.getByRole('heading', { name: title })).toBeVisible()
       await noPageScroll(page)
+      if (title === 'Герои атаки 2026') {
+        const names = page.locator('.duo-chip .duo-name')
+        await expect(names).toHaveCount(2)
+        await expect(names.nth(0)).toHaveText('Александров Константин')
+        await expect(names.nth(1)).toHaveText('Николаев Владислав')
+        const duoVis = await names.evaluateAll((els) => els.map((el) => {
+          const box = el.getBoundingClientRect()
+          return { text: (el.textContent || '').trim(), h: box.height, w: box.width }
+        }))
+        expect(duoVis[0]?.h).toBeGreaterThan(8)
+        expect(duoVis[1]?.h).toBeGreaterThan(8)
+        expect(duoVis[0]?.w).toBeGreaterThan(20)
+        expect(duoVis[1]?.w).toBeGreaterThan(20)
+        const sideCols = await page.locator('.side-cards').evaluate((el) => (
+          getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+        ))
+        expect(sideCols).toBe(1)
+        const goldMeta = await page.locator('.step.gold .meta').evaluate((el) => el.textContent || '')
+        expect(goldMeta).toContain('\u00A0игр')
+        expect(goldMeta).toContain('\u00A0г/матч')
+        expect(goldMeta).toMatch(/игр · /)
+        expect(goldMeta).not.toMatch(/игр·/)
+        const sepBox = await page.locator('.step.gold .stat-sep').evaluate((el) => ({
+          text: el.textContent,
+          width: el.getBoundingClientRect().width,
+        }))
+        expect(sepBox.text).toBe(' · ')
+        expect(sepBox.width).toBeGreaterThan(6)
+        if (width === 320) {
+          const duoAvatar = await page.locator('.duo-chip .player-avatar').first().evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            return { w: box.width, h: box.height }
+          })
+          expect(duoAvatar.w).toBeLessThanOrEqual(33)
+          expect(duoAvatar.h).toBeLessThanOrEqual(33)
+          await namesWrapByWords(page, '.person-chip .who b:not(.duo-name), .step b')
+          await noPageScroll(page)
+          await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_wrap_320.png', fullPage: true })
+        }
+      }
       if (title === 'Валидол и характер 2026') {
         await expect(page.getByText('🔥 Концовка · последние 2 мин')).toBeVisible()
-        await expect(page.locator('.bento-right')).toHaveCSS('grid-template-columns', /.+ .+/)
+        await expect(page.locator('.bento-hero .bento-unit')).toHaveText('голов в последние 2 минуты')
+        await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+        await expect(page.locator('.bento-tile.sniper .bento-unit')).toHaveText('гола за матч')
+        await expect(page.locator('.bento-tile.sniper')).toContainText('ПИК · 19 голов за 6 игр')
+        await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
+        await expect(page.locator('.bento-tile.fairPlay .bento-num')).toHaveText('0')
+        await expect(page.getByText('⚡ Снайпер')).toBeVisible()
+        await expect(page.getByText('😇 Fair Play года')).toBeVisible()
+        await expect(page.getByText('🎯 Хет-трики года · всего 40')).toBeVisible()
+        await expect(page.getByText('🦾 Железный человек')).toBeVisible()
+        const cols = await page.locator('.bento-right').evaluate((el) => getComputedStyle(el).gridTemplateColumns)
+        expect(cols.split(' ').filter(Boolean).length).toBe(width <= 360 ? 1 : 2)
         await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
         const stack = await page.locator('.bento-tile.sniper .bento-row').evaluate((el) => getComputedStyle(el).flexDirection)
         expect(stack).toBe('column')
+        const unitAlign = await page.locator('.bento-tile.sniper .bento-stat').evaluate((el) => getComputedStyle(el).alignItems)
+        expect(unitAlign).toBe('flex-start')
         const size = await page.locator('.hero-num').evaluate((el) => getComputedStyle(el).fontSize)
         expect(size).toBe('52px')
+        await copyFits(page, '.bento-tile .bento-tag')
+        await slide6CopyFits(page)
+        if (width === 320) await namesWrapByWords(page, '.bento-who > b:not(.stat-line), .bento-who > span:not(.stat-line)')
         await noPageScroll(page)
-        await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_s6_${width}.png`, fullPage: true })
+        await page.screenshot({ path: `/opt/cursor/artifacts/recap_s6_clamp_${width}.png`, fullPage: true })
       }
     }
     await expect(page.getByRole('button', { name: 'Скопировать ссылку' })).toBeVisible()
@@ -424,6 +560,120 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
     await expect(page.getByText('Спасибо, что играли с нами в 2026')).toBeVisible()
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_wrapped_v3_${width}.png`, fullPage: true })
   }
+})
+
+test('slide 2 shows both duo names on separate lines and stacks cards up to 400px', async ({ page }) => {
+  await mockApi(page)
+  mkdirSync('/opt/cursor/artifacts', { recursive: true })
+  for (const size of [
+    { width: 320, height: 812, cols: 1 },
+    { width: 360, height: 812, cols: 1 },
+    { width: 375, height: 812, cols: 1 },
+    { width: 400, height: 812, cols: 1 },
+    { width: 1440, height: 900, cols: 1 },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await page.goto('/recap/2026')
+    await expect(page.getByRole('heading', { name: 'Цифры года' })).toBeVisible()
+    if (size.width >= 900) await page.locator('.side.next').click()
+    else await page.mouse.click(size.width - 20, 400)
+    await expect(page.getByRole('heading', { name: 'Герои атаки 2026' })).toBeVisible()
+    const names = page.locator('.duo-chip .duo-name')
+    await expect(names).toHaveCount(2)
+    await expect(names.nth(0)).toHaveText('Александров Константин')
+    await expect(names.nth(1)).toHaveText('Николаев Владислав')
+    const vis = await names.evaluateAll((els) => els.map((el) => {
+      const box = el.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return {
+        h: box.height,
+        w: box.width,
+        y: box.y,
+        overflow: style.overflow,
+        textOverflow: style.textOverflow,
+        whiteSpace: style.whiteSpace,
+      }
+    }))
+    expect(vis[0]?.h, `${size.width} scorer`).toBeGreaterThan(8)
+    expect(vis[1]?.h, `${size.width} assister`).toBeGreaterThan(8)
+    expect(vis[1]?.y || 0, `${size.width} stacked`).toBeGreaterThan((vis[0]?.y || 0) + 4)
+    expect(vis[0]?.textOverflow, `${size.width} scorer ellipsis`).toBe('ellipsis')
+    expect(vis[1]?.textOverflow, `${size.width} assister ellipsis`).toBe('ellipsis')
+    expect(vis[0]?.whiteSpace).toBe('nowrap')
+    expect(vis[1]?.whiteSpace).toBe('nowrap')
+    const whoHtml = await page.locator('.duo-chip .who').innerHTML()
+    expect(whoHtml).not.toMatch(/>[^<]* и [^<]*</)
+    const sideCols = await page.locator('.side-cards').evaluate((el) => (
+      getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
+    ))
+    expect(sideCols, `${size.width} side-cards`).toBe(size.cols)
+    const goldMeta = await page.locator('.step.gold .meta').evaluate((el) => el.textContent || '')
+    expect(goldMeta, `${size.width} meta`).toMatch(/игр · /)
+    expect(goldMeta, `${size.width} glued`).not.toMatch(/игр·/)
+    const sepBox = await page.locator('.step.gold .stat-sep').evaluate((el) => ({
+      text: el.textContent,
+      width: el.getBoundingClientRect().width,
+    }))
+    expect(sepBox.text).toBe(' · ')
+    expect(sepBox.width, `${size.width} sep`).toBeGreaterThan(6)
+    if (size.width <= 400) {
+      const gap = await page.evaluate(() => {
+        const podium = document.querySelector('.podium')
+        const card = document.querySelector('.body.attack .stack .glass')
+        if (!podium || !card) return 99
+        return card.getBoundingClientRect().top - podium.getBoundingClientRect().bottom
+      })
+      expect(gap, `${size.width} podium-card gap`).toBeGreaterThan(4)
+      expect(gap, `${size.width} podium-card gap`).toBeLessThanOrEqual(16)
+    }
+    await noPageScroll(page)
+    await page.screenshot({ path: `/opt/cursor/artifacts/recap_s2_duo_${size.width}.png`, fullPage: true })
+  }
+})
+
+test('slide 2 podium keeps a long single-word name inside its column at 320', async ({ page }) => {
+  const longName = {
+    ...recap,
+    attack: {
+      ...recap.attack,
+      topScorers: [
+        { playerName: 'Константинопольский', teamName: 'Физтех', goals: 18, appearances: 9 },
+        recap.attack.topScorers[1],
+        recap.attack.topScorers[2],
+      ],
+    },
+  }
+  await page.addInitScript(() => localStorage.setItem('ny2027_splash_seen', '1'))
+  await page.route('**/api/v1/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/recap/2026')) return json(route, longName)
+    return json(route, {})
+  })
+  await page.setViewportSize({ width: 320, height: 812 })
+  await page.goto('/recap/2026')
+  await page.mouse.click(300, 400)
+  await expect(page.getByRole('heading', { name: 'Герои атаки 2026' })).toBeVisible()
+  await expect(page.locator('.step.gold b')).toContainText('Константинопольский')
+  await childFits(page, '.step.gold', 'b')
+  await childFits(page, '.podium', '.step.gold')
+  const nameCss = await page.locator('.step.gold b').evaluate((el) => {
+    const style = getComputedStyle(el)
+    const parent = el.closest('.step')
+    const inner = el.getBoundingClientRect()
+    const outer = parent?.getBoundingClientRect()
+    return {
+      wordBreak: style.wordBreak,
+      wrap: style.overflowWrap,
+      overflowRight: outer ? inner.right - outer.right : 99,
+      overflowLeft: outer ? outer.left - inner.left : 99,
+    }
+  })
+  expect(nameCss.wordBreak).toBe('normal')
+  expect(nameCss.wrap).toBe('break-word')
+  expect(nameCss.overflowRight).toBeLessThanOrEqual(0.5)
+  expect(nameCss.overflowLeft).toBeLessThanOrEqual(0.5)
+  await noPageScroll(page)
+  await page.screenshot({ path: '/opt/cursor/artifacts/recap_s2_longname_320.png', fullPage: true })
 })
 
 test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 right grid', async ({ page }) => {
@@ -442,14 +692,19 @@ test('slide 6 promotes hottest day when clutch goals are zero and keeps a 2x2 ri
   for (let i = 0; i < 5; i += 1) await page.locator('.side.next').click()
   await expect(page.getByRole('heading', { name: 'Валидол и характер 2026' })).toBeVisible()
   await expect(page.getByText('📅 Самый горячий день')).toBeVisible()
-  await expect(page.locator('.hero-num')).toHaveText('56')
+  await expect(page.locator('.hero-num')).toHaveText('84')
+  await expect(page.locator('.bento-hero .bento-unit')).toHaveText('гола за день')
   await expect(page.getByText('🔥 Концовка · последние 2 мин')).toHaveCount(0)
   await expect(page.getByText('📅 Самый горячий игровой день')).toHaveCount(0)
   await expect(page.locator('.bento-cards .bento-tile')).toHaveCount(4)
   await expect(page.locator('.bento-tile.wide')).toHaveCount(0)
   await expect(page.locator('.bento-tile.fairPlay .team-crest')).toHaveCount(1)
+  await expect(page.locator('.bento-tile.sniper .bento-num')).toHaveText('3,2')
+  await expect(page.locator('.bento-tile.hatTricks .bento-num')).toHaveText('3')
   await boxesFit(page, '.body.character, .bento-tile')
+  await slide6CopyFits(page)
   await noPageScroll(page)
+  await page.screenshot({ path: '/opt/cursor/artifacts/recap_s6_labels_fallback_1440.png', fullPage: true })
 })
 
 test('the same biggest win and highest scoring match collapse into one board', async ({ page }) => {

@@ -13,8 +13,10 @@ import {
   recapNameParts,
   recapSameMatch,
   recapScore,
+  recapNb,
   recapScorerMeta,
   recapSlides,
+  recapStatBits,
   recapTeamsLine,
   type RecapPayload,
 } from './recapSlides.ts'
@@ -190,8 +192,8 @@ test('optional v3 numbers never print NaN, null or undefined', () => {
   assert.equal(recapScore(15, 0), '15 : 0')
   assert.equal(recapScore(null, 2), '')
   assert.equal(recapScore(Number.NaN, 1), '')
-  assert.equal(recapCommonScoreLine({ score: '4:2', count: 7 }), '4 : 2 · 7 раз')
-  assert.equal(recapCommonScoreLine({ score: '6 : 6', count: 1 }), '6 : 6 · 1 раз')
+  assert.equal(recapCommonScoreLine({ score: '4:2', count: 7 }), `4 : 2 · ${recapNb(7, 'раз')}`)
+  assert.equal(recapCommonScoreLine({ score: '6 : 6', count: 1 }), `6 : 6 · ${recapNb(1, 'раз')}`)
   assert.equal(recapCommonScoreLine({ score: '4:2', count: 0 }), '')
   assert.equal(recapCommonScoreLine(null), '')
   assert.equal(recapTeamsLine('Физтех', 'Невский'), 'Физтех — Невский')
@@ -210,10 +212,17 @@ test('recap names, dates and fair-play lines stay on Russian copy', () => {
   assert.deepEqual(recapNameParts('Смирнов Иван'), { lastName: 'Смирнов', firstName: 'Иван' })
   assert.deepEqual(recapNameParts('Белов'), { lastName: 'Белов', firstName: '' })
   assert.deepEqual(recapNameParts('  '), { lastName: '', firstName: '' })
-  assert.equal(recapHotDay('2026-11-15'), '15 ноя')
-  assert.equal(recapHotDay('2026-01-03'), '3 янв')
+  assert.equal(recapHotDay('2026-11-15'), recapNb(15, 'ноя'))
+  assert.equal(recapHotDay('2026-01-03'), recapNb(3, 'янв'))
   assert.equal(recapHotDay(null), '')
-  assert.equal(recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }), '2 карточки за 12 матчей · 0,2 за матч')
-  assert.equal(recapScorerMeta({ playerName: 'Смирнов Иван', goals: 18, appearances: 10 }), '10 игр · 1,8 г/матч')
+  assert.equal(
+    recapFairPlayLine({ teamName: 'Кронверк', cards: 2, matches: 12, cardsPerMatch: 0.2 }),
+    `${recapNb(2, 'карточки')} за ${recapNb(12, 'матчей')} · ${recapNb('0,2', recapNb('за', 'матч'))}`,
+  )
+  assert.equal(
+    recapScorerMeta({ playerName: 'Смирнов Иван', goals: 18, appearances: 10 }),
+    `${recapNb(10, 'игр')} · ${recapNb('1,8', 'г/матч')}`,
+  )
   assert.equal(recapScorerMeta({ playerName: 'Смирнов Иван', goals: 18, appearances: 0 }), '')
+  assert.deepEqual(recapStatBits(`${recapNb(9, 'игр')} · ${recapNb('0,8', 'г/матч')}`), [recapNb(9, 'игр'), recapNb('0,8', 'г/матч')])
 })
