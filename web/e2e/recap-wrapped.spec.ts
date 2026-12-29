@@ -505,6 +505,14 @@ test('mobile 320 and 375 have no horizontal scroll and tap through all seven sli
         const goldMeta = await page.locator('.step.gold .meta').evaluate((el) => el.textContent || '')
         expect(goldMeta).toContain('\u00A0игр')
         expect(goldMeta).toContain('\u00A0г/матч')
+        expect(goldMeta).toMatch(/игр · /)
+        expect(goldMeta).not.toMatch(/игр·/)
+        const sepBox = await page.locator('.step.gold .stat-sep').evaluate((el) => ({
+          text: el.textContent,
+          width: el.getBoundingClientRect().width,
+        }))
+        expect(sepBox.text).toBe(' · ')
+        expect(sepBox.width).toBeGreaterThan(6)
         if (width === 320) {
           const duoAvatar = await page.locator('.duo-chip .player-avatar').first().evaluate((el) => {
             const box = el.getBoundingClientRect()
@@ -599,6 +607,25 @@ test('slide 2 shows both duo names on separate lines and stacks cards up to 400p
       getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length
     ))
     expect(sideCols, `${size.width} side-cards`).toBe(size.cols)
+    const goldMeta = await page.locator('.step.gold .meta').evaluate((el) => el.textContent || '')
+    expect(goldMeta, `${size.width} meta`).toMatch(/игр · /)
+    expect(goldMeta, `${size.width} glued`).not.toMatch(/игр·/)
+    const sepBox = await page.locator('.step.gold .stat-sep').evaluate((el) => ({
+      text: el.textContent,
+      width: el.getBoundingClientRect().width,
+    }))
+    expect(sepBox.text).toBe(' · ')
+    expect(sepBox.width, `${size.width} sep`).toBeGreaterThan(6)
+    if (size.width <= 400) {
+      const gap = await page.evaluate(() => {
+        const podium = document.querySelector('.podium')
+        const card = document.querySelector('.body.attack .stack .glass')
+        if (!podium || !card) return 99
+        return card.getBoundingClientRect().top - podium.getBoundingClientRect().bottom
+      })
+      expect(gap, `${size.width} podium-card gap`).toBeGreaterThan(4)
+      expect(gap, `${size.width} podium-card gap`).toBeLessThanOrEqual(16)
+    }
     await noPageScroll(page)
     await page.screenshot({ path: `/opt/cursor/artifacts/recap_s2_duo_${size.width}.png`, fullPage: true })
   }

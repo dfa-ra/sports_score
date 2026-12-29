@@ -1164,7 +1164,7 @@ h1 {
   min-width: 0;
 }
 .stat-bit { white-space: nowrap; }
-.stat-sep { white-space: normal; }
+.stat-sep { white-space: pre-wrap; }
 .bento-who .stat-line {
   display: block;
   overflow: hidden;
@@ -1180,11 +1180,11 @@ h1 {
 }
 .step .meta {
   color: #9db8d4;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: block;
+  text-align: center;
   max-width: 100%;
 }
+.body.attack .stack { margin-top: 12px; }
 .step .rank {
   color: #ffe599;
   font-weight: 800;
@@ -1778,6 +1778,7 @@ h1 {
     grid-template-columns: 1fr;
   }
   .stack { margin-top: 0; }
+  .body.attack .stack { margin-top: 0; }
   .glass { padding: 16px 20px; }
   .giant { font-size: 80px; }
   h1 { font-size: 32px; }
